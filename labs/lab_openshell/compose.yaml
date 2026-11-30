@@ -89,7 +89,7 @@ services:
       MODEL_URL: http://apisix:9080/test-api/v1/chat/completions
   shipper:
     build:
-      context: ../../connectors/shipper_altprobe
+      context: ../../connectors/shipper
       dockerfile: Dockerfile
     command: ["--config", "/etc/shipper/config.json"]
     volumes:

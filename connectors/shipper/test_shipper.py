@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit checks for connectors/shipper_altprobe/normalisation."""
+"""Unit checks for log shipper normalization and delivery."""
 import importlib.util
 import json
 import sys

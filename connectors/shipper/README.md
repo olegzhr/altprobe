@@ -1,7 +1,11 @@
-# shipper_altprobe
+# Log shipper
 
 Reads line-oriented JSON/JSONL from Suricata and OpenShell and pushes each line
 into a Redis list consumed by Altprobe (`SOURCES_<NAME>_REDIS`).
+
+Use `connectors/shipper` as the Docker build context and update that path in
+existing Compose files when upgrading. The CLI and configuration format stay
+the same.
 
 ```json
 {
@@ -74,7 +78,7 @@ gateway HTTP observation. See the
 Unit checks:
 
 ```bash
-python3 -m unittest discover -s connectors/shipper_altprobe -p 'test_*.py'
+python3 -m unittest discover -s connectors/shipper -p 'test_*.py'
 ```
 
 ## Delivery behavior

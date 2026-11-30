@@ -64,5 +64,5 @@ To validate Alertflex-backed identity, use issued credentials, provision new
 sandbox mappings, and confirm that the authenticated proxy and sandbox
 observations agree on the Consumer ID for each workload.
 
-See the [shipper configuration](../connectors/shipper_altprobe/README.md)
+See the [shipper configuration](../connectors/shipper/README.md)
 for supported fields and delivery behavior.

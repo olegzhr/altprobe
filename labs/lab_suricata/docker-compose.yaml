@@ -152,7 +152,7 @@ services:
   # event type to the Redis list consumed by Altprobe.
   shipper:
     build:
-      context: ../../connectors/shipper_altprobe
+      context: ../../connectors/shipper
       dockerfile: Dockerfile
     command: ["--config", "/etc/shipper/config.json"]
     volumes:

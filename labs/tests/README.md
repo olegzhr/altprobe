@@ -41,7 +41,7 @@ Offline regressions:
 ```bash
 python3 labs/tests/test_source_runs.py
 python3 labs/tests/test_ocsf_assets.py
-python3 connectors/shipper_altprobe/test_shipper.py
+python3 connectors/shipper/test_shipper.py
 ```
 
 `test_connector_records.lua` runs the APISIX/Kong Lua handlers with

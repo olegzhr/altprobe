@@ -12,7 +12,7 @@ adapters belong to ctrlprobe.
 | [`kong`](kong/README.md) | Kong Lua plugin → Redis | `SOURCES_PROXY_REDIS` |
 | [traefik](traefik/README.md) | Traefik Yaegi middleware → Redis | `SOURCES_PROXY_REDIS` |
 | [higress](higress/README.md) | Higress WASM → private HTTP collector → Redis | `SOURCES_PROXY_REDIS` |
-| [`shipper_altprobe`](shipper_altprobe/README.md) | Suricata/OpenShell JSONL → Redis | Per-source `SOURCES_*_REDIS` |
+| [`shipper`](shipper/README.md) | Suricata/OpenShell JSONL → Redis | Per-source `SOURCES_*_REDIS` |
 | [`opensearch`](opensearch/README.md) | OCSF templates, dashboards, provisioning | `SINKS_OS_URL` |
 
 Altprobe normalizes gateway and IDS records to OCSF. The in-band correlator

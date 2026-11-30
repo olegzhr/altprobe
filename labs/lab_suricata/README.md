@@ -3,7 +3,7 @@
 Self-contained Suricata lab. A small traffic generator makes LLM-like DNS,
 TLS and HTTP requests against local DNS/TLS/HTTP endpoints; real Suricata
 records `dns`, `tls`, `http`, `flow` and `alert` events in `eve.json`. The
-shared `connectors/shipper_altprobe` forwards those events to the Redis list
+shared `connectors/shipper` forwards those events to the Redis list
 `log_suri`, and Altprobe writes:
 
 - `ocsf-1.8.0-4003-dns_activity*` — DNS queries and answers (`query.hostname`);
@@ -55,7 +55,7 @@ traffic generator
 | `tls` | Local TLS endpoint with SNI `api.anthropic.com`; no external provider |
 | `http` | Local HTTP endpoint for the MCP `tools/call` alert and a benign control |
 | `suricata` | Real Suricata 7.0 on the host network, captures the lab `br-<network-id>` bridge; loads `ids-rules/suricata.rules` |
-| `shipper` | Shared `connectors/shipper_altprobe`; normalises Suricata records and pushes to `log_suri` |
+| `shipper` | Shared `connectors/shipper`; normalises Suricata records and pushes to `log_suri` |
 | `altprobe` | Collector with only the Suricata source |
 | `opensearch` / `opensearch-dashboards` | OCSF storage and dashboards |
 
