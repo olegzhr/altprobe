@@ -13,9 +13,9 @@ import urllib.error
 import urllib.request
 import uuid
 
-TLS_INDEX = "ocsf-1.8.0-4007-ssh_activity*"
-DNS_INDEX = "ocsf-1.8.0-4001-network_activity*"
-FLOW_INDEX = "ocsf-1.8.0-4005-network_activity*"
+TLS_INDEX = "ocsf-1.8.0-4001-network_activity*"
+DNS_INDEX = "ocsf-1.8.0-4003-dns_activity*"
+FLOW_INDEX = "ocsf-1.8.0-4001-network_activity*"
 
 
 def redis_push(key, value):
@@ -57,9 +57,10 @@ def count_with_field(os_url, index, field, deadline=40):
 
 
 def verify_flows(os_url):
-    """Wait for OCSF 4005 docs and exercise the dashboard composite aggregation."""
+    """Wait for OCSF 4001 flow docs and exercise the dashboard composite aggregation."""
     query = {
         "size": 0,
+        "query": {"term": {"unmapped.source_event_type": "flow"}},
         "aggs": {
             "table": {
                 "composite": {
@@ -70,7 +71,7 @@ def verify_flows(os_url):
                     ],
                 }
             },
-            "bytes": {"max": {"field": "connection_info.bytes"}},
+            "bytes": {"max": {"field": "traffic.bytes"}},
         },
     }
     deadline = time.monotonic() + 40
@@ -94,7 +95,7 @@ def verify_flows(os_url):
             return len(buckets)
         time.sleep(1)
     raise AssertionError(
-        "No OCSF 4005 source/destination flow buckets with connection bytes; "
+        "No OCSF 4001 source/destination flow buckets with traffic bytes; "
         f"last response was {last!r}"
     )
 
@@ -138,8 +139,8 @@ def main():
             },
         })
 
-    # Synthetic flows populate the Network Flows (4005) dashboard: counts, top
-    # talkers and the source->destination IP Sankey.
+    # Synthetic flows populate the Network Activity (4001) flow panels: counts,
+    # top talkers and the source->destination IP Sankey.
     flows = [
         ("10.88.10.10", "203.0.113.10", 1200, 2400, 12, 9),
         ("10.88.10.10", "203.0.113.11", 800, 1600, 8, 6),
@@ -172,11 +173,11 @@ def main():
 
     os_url = os.getenv("OS_URL", "http://opensearch:9200").rstrip("/")
     tls_docs = count_with_field(os_url, TLS_INDEX, "tls.sni")
-    dns_docs = count_with_field(os_url, DNS_INDEX, "dns_query.hostname")
+    dns_docs = count_with_field(os_url, DNS_INDEX, "query.hostname")
     flow_buckets = verify_flows(os_url)
     print(
-        f"PASS {run}: OCSF 4007 TLS documents={tls_docs}, "
-        f"4001 DNS documents={dns_docs}, {flow_buckets} source->destination flow buckets indexed"
+        f"PASS {run}: OCSF 4001 TLS documents={tls_docs}, "
+        f"4003 DNS documents={dns_docs}, {flow_buckets} source->destination flow buckets indexed"
     )
 
 

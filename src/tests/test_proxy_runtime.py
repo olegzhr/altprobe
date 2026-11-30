@@ -23,6 +23,7 @@ class State:
     release = threading.Event()
     pending = collections.deque()
     documents = []
+    indices = {}
     lock = threading.Lock()
 KEY = 'review queue%literal'
 
@@ -67,7 +68,9 @@ class Server(socketserver.ThreadingTCPServer):
 class Sink(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         doc = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
-        with State.lock: State.documents.append(doc)
+        with State.lock:
+            State.documents.append(doc)
+            State.indices[doc.get('metadata', {}).get('uid')] = self.path
         if State.stall_sink:
             State.sink_stalled.set(); State.sink_release.wait(5)
         try:
@@ -86,7 +89,9 @@ def wait_for(predicate,timeout=8):
 def enqueue(marker):
     doc={'host_name':'review','remote_addr':'10.1.1.1','request_method':'GET',
          'request_uri':'/test-api/status?case='+marker,'status':200,'request_id':marker,
-         'gateway_origin_id':'review-gateway','request_body':'','response_body':'ok'}
+         'gateway_origin_id':'review-gateway','request_body':'','response_body':'ok',
+         'http_host':'192.0.2.99','server_addr':'192.0.2.10','server_port':9080,
+         'timestamp_ms':1795960000123}
     with State.lock: State.pending.append(json.dumps(doc).encode())
 
 def delivered(marker):
@@ -102,17 +107,19 @@ def main():
         redis.server_bind()
         threading.Thread(target=sink.serve_forever,daemon=True).start()
         sbom=Path(directory)/'sbom.yaml'; sbom.write_text('scan_interval: 0\n')
+        openshell=Path(directory)/'openshell.jsonl'; openshell.touch()
         env=dict(os.environ,TRACE_MODE='off',POLICY_ENABLED='false',SINKS_ALERTFLEX_INCIDENT_ENABLED='false',
                  ALTPROBE_GATEWAY_TYPE='apisix',
                  ALTPROBE_LOG_DEBUG='false',ALTPROBE_RULESET_PATH='',ALTPROBE_HOST_NAME='review',
                  ALTPROBE_SBOM_CONFIG=str(sbom),ALTPROBE_API_GUARD=str(root/'etc/api_guard.yaml'),
                  SINKS_AF_URL='',SINKS_AF_KEY='',SINKS_OS_URL=f'http://127.0.0.1:{sink.server_port}',
-                 SINKS_OS_USER='test',SINKS_OS_PWD='test',SINKS_OS_TYPES='HTTP',
+                 SINKS_OS_USER='test',SINKS_OS_PWD='test',SINKS_OS_TYPES='HTTP,OCSF',
                  SINKS_TRACE_SPOOL_DIR=directory+'/traces',SOURCES_REDIS_HOST='127.0.0.1',
                  SOURCES_REDIS_PORT=str(redis.server_address[1]),SOURCES_PROXY_REDIS=KEY,SOURCES_PROXY_LOG='',
                  SOURCES_REDIS_USERNAME='reader',SOURCES_REDIS_PASSWORD='test password%literal',SOURCES_REDIS_DATABASE='2',
                  SOURCES_SURICATA_REDIS='',SOURCES_SURICATA_LOG='',
-                 SOURCES_OPENSHELL_REDIS='',SOURCES_OPENSHELL_LOG='',CORRELATOR_DETECTION_ENABLED='false')
+                 SOURCES_OPENSHELL_REDIS='',SOURCES_OPENSHELL_LOG=str(openshell),
+                 CORRELATOR_DETECTION_ENABLED='false')
         with (Path(directory)/'collector.log').open('wb') as log:
             proc=subprocess.Popen([str(binary),'docker'],env=env,stdout=log,stderr=log)
             try:
@@ -120,6 +127,31 @@ def main():
                 redis.server_activate()
                 threading.Thread(target=redis.serve_forever,daemon=True).start()
                 enqueue('startup-recovered'); wait_for(lambda:delivered('startup-recovered'))
+                url = {'scheme': 'http', 'hostname': '192.0.2.10', 'port': 9080, 'path': '/test-api/status'}
+                native = {'class_uid': 4002, 'metadata': {'uid': 'native-4002'},
+                          'http_request': {'http_method': 'GET', 'url': url},
+                          'message': 'OpenShell HTTP decision',
+                          'unmapped': {'http_event_kind': 'decision'}}
+                revision = {'class_uid': 5019, 'metadata': {'uid': 'native-5019'},
+                            'unmapped': {'old_config_revision': 18446744073709551615,
+                                         'new_config_revision': '3'}}
+                openshell.write_text(json.dumps(native) + '\n' + json.dumps(revision) + '\n')
+                wait_for(lambda: delivered('native-4002') and delivered('native-5019'))
+                with State.lock:
+                    indexed = {d.get('metadata', {}).get('uid'): d for d in State.documents}
+                    assert State.indices['native-4002'] == State.indices['startup-recovered']
+                assert indexed['startup-recovered']['dst_endpoint'] == {'ip': '192.0.2.10', 'port': 9080}
+                assert indexed['startup-recovered']['time'] == 1795960000123
+                assert indexed['native-4002']['http_request']['url'] == 'http://192.0.2.10:9080/test-api/status'
+                assert indexed['native-4002']['message'] is None
+                assert indexed['native-4002']['unmapped'] == {
+                    'http_event_kind': 'decision', 'openshell_url': url,
+                    'openshell_message': 'OpenShell HTTP decision',
+                }
+                assert indexed['native-5019']['unmapped'] == {
+                    'old_config_revision_uid': '18446744073709551615',
+                    'new_config_revision_uid': '3',
+                }
                 with State.lock: State.mode='disconnect'; before=State.connects
                 assert State.disconnected.wait(3)
                 with State.lock: State.mode='normal'
@@ -143,6 +175,6 @@ def main():
                 State.sink_release.set()
                 if proc.poll() is None: proc.kill(); proc.wait()
                 redis.shutdown(); sink.shutdown()
-    print('PASS Proxy: startup outage, reconnect, literal Redis key, delivery after recovery, SIGTERM during stalled LPOP and OpenSearch I/O')
+    print('PASS Proxy: startup outage, reconnect, shared HTTP index with OpenShell, SIGTERM during stalled LPOP and sink I/O')
 
 if __name__=='__main__': main()

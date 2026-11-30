@@ -4,9 +4,11 @@ The five gateway labs ship `docker-compose.ids.yaml`. It enables the shared
 `log_suri` Redis list and adds a replay container that pushes synthetic Suricata
 records and verifies what Altprobe stores:
 
-- TLS records become OCSF `4007` documents with `tls.sni`;
-- DNS answers become OCSF `4001` documents with `dns_query.hostname`;
-- flows become OCSF `4005` documents with source/destination buckets and bytes.
+- TLS records become OCSF `4001` documents with `tls.sni` and
+  `unmapped.source_event_type=tls`;
+- DNS answers become OCSF `4003` documents with `query.hostname`;
+- flows become OCSF `4001` documents with `traffic.bytes` and
+  `unmapped.source_event_type=flow`.
 
 For a real sensor run use [lab_suricata](../lab_suricata/README.md); this overlay
 is a fixture-based storage regression, not proof of a live capture.
@@ -19,7 +21,8 @@ docker compose -f docker-compose.yaml -f docker-compose.ids.yaml run --rm ids-re
 docker compose -f docker-compose.yaml -f docker-compose.ids.yaml down
 ```
 
-Open the lab's TLS, DNS and Network Flows dashboards after the replay. See
+Open the lab's Network Activity (4001) TLS/flow and DNS Activity (4003)
+dashboards after the replay. See
 [`ids-rules/README.md`](../../ids-rules/README.md) for rule deployment.
 
 ## Related source integrations

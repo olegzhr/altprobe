@@ -20,7 +20,7 @@ Apache License 2.0, https://github.com/open-telemetry/opentelemetry-proto
 Pinned revision and file hashes: proto/opentelemetry/UPSTREAM.json.
 Qwen3Guard prompt template (src/qwen3guard_template.inc): Qwen Team,
 Apache License 2.0, https://huggingface.co/Qwen/Qwen3Guard-Gen-0.6B
-Base64 encoder (src/shared/base64.h): Copyright (C) 2013 Tomas Kislan and
+Base64 encoder (src/base64.h): Copyright (C) 2013 Tomas Kislan and
 Adam Rudd, MIT License.
 ------------------------------------------------------------------------
 

@@ -1,55 +1,54 @@
-# OpenShell -> Altprobe -> OpenSearch lab
+# OpenShell → Altprobe → OpenSearch lab
 
-End-to-end lab for **real NVIDIA OpenShell** sandbox telemetry. It runs a
-LangChain workload inside an OpenShell sandbox, collects the native OCSF 1.8
-JSONL, and sends it through Altprobe to OpenSearch and OpenSearch Dashboards.
+Two explicit modes; they must not be confused:
+
+| Mode | Source | What it proves | Test |
+|---|---|---|---|
+| **native** | real OpenShell gateway + sandbox, supervisor `OCSF-JSON` stderr | runtime telemetry and policy enforcement from OpenShell | `verify_openshell.py --mode native` |
+| **simulator** | hand-built OCSF fixture in `openshell/client.py` | shipper → Redis → Altprobe → OpenSearch transport only | `verify_openshell.py --mode simulator` |
+
+The simulator is **not** evidence of native telemetry or policy enforcement.
+Every simulator record carries `unmapped.synthetic=true` and the
+`Altprobe OpenShell Simulator` product identity.
+
+## Native architecture
 
 ```text
 OpenShell gateway
-  └─ ai-client sandbox (LangChain)
-        └─ native OCSF 1.8 JSONL
-              └─ shipper → Redis → Altprobe → OpenSearch
-                                             └─ OpenSearch Dashboards
+  └─ ai-client sandbox (workload.py)
+        ├─ allowed: http://apisix:9080/... (policy rule)
+        └─ denied:  https://blocked.example/ (default deny)
+              │
+              ▼
+OpenShell supervisor stderr: OCSF-JSON {...}
+              │  openshell/collect.sh
+              ▼
+openshell-logs/ocsf.jsonl → shipper → Redis → Altprobe → OpenSearch
 ```
 
-APISIX and an OpenAI-compatible mock are included so the LangChain workload
-has a realistic HTTP path.
+Native records are produced by the supervisor, not by the workload. The
+supervisor exposes them on stderr after `ocsf_json_enabled=true`; its JSONL
+file lives in the supervisor filesystem and is not readable through
+`openshell sandbox exec`.
 
-## What it demonstrates
+## Identity and provisioning
 
-- a real OpenShell gateway and a real OpenShell sandbox;
-- LangChain agent activity recorded as native OCSF 1.8;
-- OCSF classes `0, 1007, 2004, 3002, 4001, 4002, 4007, 5019, 6002, 6003`;
-- Altprobe enrichment and indexing into `ocsf-1.8.0-*`;
-- OpenSearch Dashboards over the collected data;
-- a shipper that tails JSONL files and feeds Redis.
-
-## Repository layout
-
-```text
-lab_openshell/
-├── compose.yaml                 OpenSearch, APISIX, mock, Redis, Altprobe, shipper
-├── apisix/                      APISIX gateway for the model request
-├── mock/                        OpenAI-compatible model mock
-├── opensearch/                  templates, index patterns, dashboards
-├── openshell/
-│   ├── client.py                LangChain workload
-│   ├── Dockerfile               sandbox image
-│   ├── run_gateway.sh           real OpenShell gateway (mTLS, port 8080)
-│   └── run_agent.sh             build image and create sandbox
-├── shipper/                     config for connectors/shipper_altprobe
-└── tests/verify_openshell.py    end-to-end check
-```
+For Alertflex-backed attribution, provision each sandbox with its own
+`agents.rec_id` and give the workload its API key for proxy authentication.
+This standalone lab uses fixture Consumer ID `42` for its dedicated shipper
+source. See the [identity provisioning guide](../IDENTITY-PROVISIONING.md)
+for shared collectors and real Consumer mappings.
 
 ## Requirements
 
-- Linux or WSL2 with kernel **6.2+** (OpenShell needs Landlock ABI v3)
-- Docker Engine, or Docker Desktop with WSL integration
-- OpenShell CLI **0.1.7+** (`openshell` on `PATH`)
+- Linux or WSL2 with kernel **6.2+** (OpenShell needs Landlock ABI v3; check
+  with the probe in `labs/lab_openshell` or `uname -r`)
+- Docker Engine or Docker Desktop with WSL integration
+- OpenShell CLI 0.1.9 (`openshell` on `PATH`), with compatible gateway and
+  supervisor images. Set image references with `OPENSHELL_GATEWAY_IMAGE`
+  and `OPENSHELL_SUPERVISOR_IMAGE` to pin the versions used in a run.
 
-The Altprobe image installs the published release package with the shared [`labs/common/altprobe/Dockerfile`](../common/altprobe/Dockerfile) and verifies it against the release `SHA256SUMS`.
-
-Check the kernel and tools:
+Check:
 
 ```bash
 uname -r
@@ -57,42 +56,45 @@ docker version
 openshell --version
 ```
 
-## Start
+## Start native
 
 From this directory:
 
 ```bash
-cd labs/lab_openshell
-
 # 1. OpenSearch, APISIX, mock, Redis, Altprobe, shipper
 docker compose up -d
 
-# 2. Real OpenShell gateway (mTLS, 127.0.0.1:8080)
+# 2. Real OpenShell gateway (mTLS, 127.0.0.1:8080); polls readiness
 ./openshell/run_gateway.sh
 
-# 3. Build the LangChain image and create the real sandbox
+# 3. Build the workload image, create the sandbox, apply the APISIX policy,
+#    run the allowed/denied requests, collect supervisor OCSF-JSON, ship it
 ./openshell/run_agent.sh
+
+# 4. Verify native evidence (real deny, no synthetic marker, fresh records)
+python tests/verify_openshell.py --mode native
 ```
 
-`run_gateway.sh` generates a local PKI, extracts the supervisor binary, starts
-the gateway, and registers it with the OpenShell CLI. All generated files go to
-`.local/` and are ignored by Git.
+`run_gateway.sh` reuses the `altprobe-openshell-lab` gateway. It keeps
+generated PKI under `.local/` and state in the `altprobe-openshell-lab-state`
+volume, and enables supervisor JSON export. If port 8080 is in use, choose
+`OPENSHELL_PORT` before creating the lab gateway. Set `OPENSHELL_GATEWAY`
+for the workload script to use an existing JSON-enabled gateway.
 
-The agent writes OCSF here, inside the sandbox:
+The workload creates a fresh sandbox and records its UUID, time window and
+the collector SHA-256 in `.local/native-run.json`. Set
+`OPENSHELL_RUN_RECEIPT` or pass `--receipt` to verify a specific run.
 
-```text
-/tmp/openshell-ocsf.jsonl
-```
-
-Copy it to the host and index it:
+## Start simulator
 
 ```bash
-openshell sandbox exec -n ai-client --no-login-shell -- \
-  cat /tmp/openshell-ocsf.jsonl > openshell-logs/ocsf.jsonl
-
-docker compose up -d --force-recreate shipper
-python tests/verify_openshell.py
+docker compose --profile simulator up -d --build
+python tests/verify_openshell.py --mode simulator
 ```
+
+The simulator container writes `/var/log/openshell/ocsf.jsonl`. The shipper
+tails complete records and also reads files replaced by the native collector.
+Use a separate `OPENSHELL_SPOOL_DIR` for an isolated run.
 
 ## Endpoints
 
@@ -106,34 +108,44 @@ python tests/verify_openshell.py
 
 ## OCSF storage
 
-OpenShell emits native **OCSF 1.8.0**. Altprobe writes:
+Altprobe writes the class-specific `ocsf-1.8.0-*` indices:
 
-```text
-ocsf-1.8.0-*
-```
+- `4001-network_activity` — network allowed/denied (`action_id`, `status_detail`);
+- `4002-http_activity` — HTTP from the sandbox and APISIX. Both use a string
+  `http_request.url`. The native object and text message are preserved in
+  `unmapped.openshell_url` and `unmapped.openshell_message`;
+- `4007-ssh_activity` — SSH Activity (the supervisor SSH socket, not TLS);
+- `3002-authentication`, `2004-detection_finding`, `5019-...`, `6002-...`,
+  `6003-...`, `0-base_event` as emitted by OpenShell.
 
-The `time` field is mapped as `date` with `epoch_millis`; Dashboards time
-filters require this mapping.
+Do not expect TCP/TLS-like events in 4007; OpenShell's 4007 is its SSH server
+on a Unix socket (`dst_endpoint.name=/run/openshell/ssh.sock`).
 
 ## Verification
 
+Native:
+
 ```bash
-python tests/verify_openshell.py
+python tests/verify_openshell.py --mode native
 ```
 
-This indexed-data smoke test checks that OpenShell classes, allowed/denied
-network actions and a detection finding exist in OpenSearch. It does not
-establish a new run ID or verify current image/binary provenance.
+The verifier checks the sandbox and collector hash from the receipt. It
+requires allowed and denied 4001 records, the native deny reason, session
+metadata, a native 4002 in the same index as the APISIX request, and a 5019
+record with a string revision ID.
 
-Expected result:
+OpenSearch applies updated templates when it creates an index. For an index
+created with the old field types, see the
+[OpenSearch migration notes](opensearch/README.md).
 
-```text
-OpenSearch is ready: PASS
-all OpenShell OCSF classes reached OpenSearch: PASS
-allowed and denied OpenShell network actions are visible: PASS
-OpenShell detection finding is visible: PASS
-status=PASS checks=4
+Simulator:
+
+```bash
+python tests/verify_openshell.py --mode simulator
 ```
+
+Checks only that fixture records (with `unmapped.synthetic=true`) reached
+OpenSearch. It must not be quoted as native evidence.
 
 ## Troubleshooting
 
@@ -148,18 +160,17 @@ wsl --shutdown
 
 **`ControlSupervisorStartFailed` / supervisor cannot connect**
 
-The supervisor connects to `https://127.0.0.1:8080`. Start the gateway on port
-8080, as `run_gateway.sh` does.
+The supervisor connects to the gateway's listener on Docker host loopback.
+`run_gateway.sh` uses the same port inside and outside the container and
+waits for `openshell status`.
 
-**No dashboards or no results**
+**No native events**
 
-- refresh Dashboards with `Ctrl+F5`;
-- select **Last 7 days**;
-- confirm data exists:
-
-```bash
-curl 'http://127.0.0.1:19200/_cat/indices?v'
-```
+- confirm `ocsf_json_enabled=true` was applied;
+- get `id` from `openshell sandbox get <name> --output json`;
+- run `bash openshell/collect.sh <run-start-epoch> openshell-logs/ocsf.jsonl <sandbox-id>`;
+- check the shipper logs after the collector replaces the spool;
+- check the policy rule for `apisix:9080` was accepted.
 
 ## Files that must not be committed
 
@@ -174,10 +185,11 @@ Never commit `openshell/tls/`; it contains private keys.
 
 ## Current source integration
 
-This lab uses the [shared shipper](../../connectors/shipper_altprobe/README.md).
-Altprobe forwards native OCSF records to the configured log destinations.
-The lab covers sandbox process activity, application lifecycle, authentication,
-network events and policy outcomes such as a denied connection.
+This lab uses the shared shipper in native mode and direct supervisor stderr
+collection in `openshell/collect.sh`. The runner passes the sandbox UUID and
+start time of the run. The collector replaces the spool after collecting events
+from the matching supervisor. The lab covers sandbox process/lifecycle,
+authentication, network events and policy outcomes such as a denied connection.
 
 The [NeMo](../lab_nemo/README.md), [SBOM](../lab_sbom/README.md) and
 [Suricata](../lab_suricata/README.md) labs use a separate run-scoped runner.

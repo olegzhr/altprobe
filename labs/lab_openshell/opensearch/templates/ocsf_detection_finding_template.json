@@ -86,6 +86,13 @@
               }
             }
           }
+        },
+        "unmapped": {
+          "properties": {
+            "source_event_type": {
+              "type": "keyword"
+            }
+          }
         }
       }
     }

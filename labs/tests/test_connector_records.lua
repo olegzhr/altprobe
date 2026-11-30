@@ -31,6 +31,8 @@ end
 local paths = {
     {"apisix","connectors/apisix/redis-logger.lua"},
     {"apisix","labs/lab_apisix/apisix/redis-logger/redis-logger.lua"},
+    {"apisix","labs/lab_nemo/apisix/redis-logger.lua"},
+    {"apisix","labs/lab_openshell/apisix/redis-logger/redis-logger.lua"},
     {"kong","connectors/kong/altprobe/handler.lua"},
     {"kong","labs/lab_kong/kong/altprobe/handler.lua"},
 
@@ -42,9 +44,11 @@ for _, entry in ipairs(paths) do
         payload,calls,redis_error,logged=nil,{},nil,nil
         ngx={var={hostname="node-a",request_id="request-"..i,request_uri="/test-api/status",request_method="GET",
                   remote_addr="10.1.1.1",http_gateway_origin_id="client-spoof",server_port="9080",
+                  server_addr="192.0.2.10",http_host="routing.example",
                   time_local="01/Nov/2026:12:00:00 +0300"},
              ctx={},status=200,ERR=1,log=error,now=function() return 1793520000 end,
-             req={get_method=function() return "GET" end},resp={get_headers=function() return {} end},
+             req={get_method=function() return "GET" end,start_time=function() return 1793519999.123 end},
+             resp={get_headers=function() return {} end},
              timer={at=function(_,callback,...) callback(false,...); return true end}}
         kong={ctx={plugin={}},request={get_method=function() return "GET" end},log={err=error}}
         local conf={gateway_origin_id="trusted-origin",host_name="gateway",max_body_size=5000,redis_host="redis",
@@ -75,6 +79,10 @@ for _, entry in ipairs(paths) do
         if kind=="kong" then module:log(conf) end
         assert(payload,path)
         local record=assert(json.decode(payload))
+        if kind=="apisix" then
+            assert(record.timestamp_ms==1793519999123,path..": missing request start in milliseconds")
+            assert(record.server_addr=="192.0.2.10",path..": missing listener address")
+        end
         assert(record.gateway_origin_id=="trusted-origin",path..": untrusted or missing origin")
         assert(record.request_id=="request-"..i,path..": missing observation ID")
         records[i]=record

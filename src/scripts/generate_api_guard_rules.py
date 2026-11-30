@@ -57,7 +57,7 @@ def validate(data):
     if type(data.get("schema_version")) is not int or data["schema_version"] != 2:
         raise ValueError("schema_version must be 2")
     scalar(data.get("ruleset_version"), 64)
-    source = (ROOT / "shared" / "api_guard.cpp").read_text(encoding="utf-8")
+    source = (ROOT / "api_guard.cpp").read_text(encoding="utf-8")
     section = source.split("const std::unordered_map<std::string, SignalType>& signalKeys()", 1)[1]
     section = section.split("bool isContext(", 1)[0]
     signals = dict(re.findall(r'\{"([a-z_]+)",\s*(SIG_[A-Z_]+)\}', section))
@@ -118,7 +118,7 @@ def main():
         raise ValueError("YAML exceeds size limit")
     data = yaml.load(source.decode("utf-8"), Loader=UniqueLoader)
     generated = generate(data, validate(data))
-    target = ROOT / "shared" / "api_guard_rules.inc"
+    target = ROOT / "api_guard_rules.inc"
     if args.check:
         if not target.is_file() or target.read_text(encoding="utf-8") != generated:
             raise ValueError("api_guard_rules.inc is stale; run generator without --check")

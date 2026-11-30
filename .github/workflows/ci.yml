@@ -47,16 +47,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake pkg-config python3 dpkg-dev curl ca-certificates lua5.1 lua-cjson \
+            build-essential cmake pkg-config python3 python3-redis dpkg-dev curl ca-certificates lua5.1 lua-cjson \
             libboost-thread-dev libboost-iostreams-dev libboost-regex-dev \
             libhiredis-dev libyaml-cpp-dev libmodsecurity-dev libssl-dev \
             libdaemon-dev zlib1g-dev \
             protobuf-compiler protobuf-compiler-grpc libgrpc++-dev libprotobuf-dev
 
-      - name: Verify Lua connectors and release consumers
+      - name: Verify connectors and lab assets
         run: |
           lua5.1 labs/tests/test_connector_records.lua "$GITHUB_WORKSPACE"
           python3 -B -m unittest discover -s labs/tests -p test_source_runs.py -v
+          python3 -B labs/tests/test_ocsf_assets.py
+          /usr/bin/python3 -B -m unittest discover -s connectors/shipper -p 'test_*.py' -v
 
       - name: Build, test and package
         env:

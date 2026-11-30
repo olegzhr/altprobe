@@ -25,5 +25,13 @@ while true; do
     printf '' | openssl s_client -connect tls:443 -servername example.org -brief \
         >/dev/null 2>&1 || true
 
+    # Alert scenario: SID 1000105 (MCP tools/call in an HTTP body).
+    curl -sS --max-time 5 -X POST http://http/mcp \
+        -H 'Content-Type: application/json' \
+        -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{}}}' \
+        -o /dev/null >/dev/null 2>&1 || true
+    # Negative control: a normal GET must not raise the same alert.
+    curl -sS --max-time 5 http://http/health -o /dev/null >/dev/null 2>&1 || true
+
     sleep 20
 done

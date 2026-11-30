@@ -463,7 +463,8 @@ int Proxy::ParsJson (int output_type) {
         }
 
         ctx.http.client_ip = ctx.remote_addr;
-        ctx.http.server_ip = ctx.http_host;
+        const auto listener_ip = pt.get<std::string>("server_addr", "");
+        ctx.http.server_ip = isValidIp(listener_ip) ? listener_ip : ctx.http_host;
         ctx.http.server_port = ctx.server_port;
         ctx.http.duration = ctx.duration;
         ctx.http.url = ctx.request_uri;

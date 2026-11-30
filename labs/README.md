@@ -12,13 +12,18 @@ Altprobe and OpenSearch.
 | [`lab_traefik`](lab_traefik/README.md) | Traefik | HTTP |
 | [`lab_nemo`](lab_nemo/README.md) | NeMo Guardrails with LangChain and APISIX | No |
 | [`lab_sbom`](lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings | No |
-| [`lab_suricata`](lab_suricata/README.md) | Suricata TLS/DNS/flow -> Redis -> Altprobe | No |
-| [`lab_openshell`](lab_openshell/README.md) | NVIDIA OpenShell | No |
+| [`lab_suricata`](lab_suricata/README.md) | Suricata DNS/TLS/HTTP/flows/IDS alerts -> Redis -> Altprobe | No |
+| [`lab_openshell`](lab_openshell/README.md) | NVIDIA OpenShell native telemetry, or a labelled pipeline simulator | No |
 
 Each lab uses real integration components with local provider mocks where needed.
 OpenShell additionally needs its external CLI/gateway setup. Run one lab at a
 time: source and gateway stacks reuse host ports, including OpenSearch and
 Dashboards.
+
+Identity provisioning is described separately in
+[identity provisioning](IDENTITY-PROVISIONING.md): per-sandbox
+`consumer_id` mapping for OpenShell and one-pod/one-agent + Suricata sidecar
+for Suricata.
 
 ## Altprobe image
 
@@ -118,7 +123,9 @@ remains useful for diagnosis but does not create a valid test receipt.
 
 NeMo checks safe delivery, jailbreak refusal, absence of jailbreak calls to the
 mock and current OCSF assessments. SBOM checks the expected CVEs for the run's
-unique asset. `lab_suricata` checks TLS/DNS/flow through the shared shipper.
+unique asset. `lab_suricata` checks TLS, DNS, flows, HTTP and IDS alerts
+through the shared shipper. The OpenShell native verifier scopes its checks
+to the sandbox and collector binary recorded by the workload run.
 
 OpenShell follows its own [bootstrap instructions](lab_openshell/README.md).
 Its indexed-data verifier is a smoke check and does not establish fresh binary

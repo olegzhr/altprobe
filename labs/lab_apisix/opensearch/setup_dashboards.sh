@@ -93,6 +93,9 @@ delete_object() {
 
 echo "[dashboards-init] deleting dashboards and visualizations removed from this bundle ..."
 for oid in \
+  "index-pattern/ocsf-4001-dns-activity" \
+  "index-pattern/ocsf-4005-network-activity" \
+  "index-pattern/ocsf-4007-tls-activity" \
   "dashboard/altprobe-agent-visibility" \
   "dashboard/ocsf-agents-services-flow" \
   "dashboard/ocsf-incidents-whowhatwhy" \

@@ -1,6 +1,6 @@
 {
   "index_patterns": [
-    "ocsf-1.8.0-4001-dns_activity*"
+    "ocsf-1.8.0-4003-dns_activity*"
   ],
   "priority": 10,
   "template": {
@@ -40,29 +40,6 @@
         },
         "activity_name": {
           "type": "keyword"
-        },
-        "dns_query": {
-          "properties": {
-            "hostname": {
-              "type": "keyword"
-            },
-            "type": {
-              "type": "keyword"
-            },
-            "rrtype": {
-              "type": "keyword"
-            },
-            "rcode": {
-              "type": "keyword"
-            },
-            "query_id": {
-              "type": "long"
-            }
-          }
-        },
-        "dns_answers": {
-          "type": "object",
-          "enabled": true
         },
         "src_endpoint": {
           "properties": {
@@ -129,6 +106,39 @@
                   "type": "keyword"
                 }
               }
+            }
+          }
+        },
+        "query": {
+          "properties": {
+            "hostname": {
+              "type": "keyword"
+            },
+            "type": {
+              "type": "keyword"
+            },
+            "packet_uid": {
+              "type": "long"
+            },
+            "class": {
+              "type": "keyword"
+            }
+          }
+        },
+        "answers": {
+          "type": "object",
+          "enabled": true
+        },
+        "rcode": {
+          "type": "keyword"
+        },
+        "rcode_id": {
+          "type": "long"
+        },
+        "unmapped": {
+          "properties": {
+            "source_event_type": {
+              "type": "keyword"
             }
           }
         }

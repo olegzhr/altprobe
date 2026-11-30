@@ -40,6 +40,11 @@ For file output, set `SOURCES_PROXY_LOG` to the plugin's `log_file_path` instead
 `max_body_size` bounds captured bodies. Authorization, cookie and API-key
 headers are redacted.
 
+The log handler runs after the request and records its start time as
+`timestamp_ms` (Unix epoch milliseconds). `server_addr` and `server_port`
+describe the listener. If a trusted authentication plugin sets
+`ctx.altprobe_consumer_id`, the logger records that Consumer ID.
+
 ## Lab and content inspection
 
 Use the [APISIX lab](../../labs/lab_apisix/README.md) and the

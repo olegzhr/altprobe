@@ -30,7 +30,7 @@ The agent sends two prompts:
 | `apisix` | APISIX 3.18 data plane; route `/v1/*` to NeMo; Redis logger |
 | `nemo` | NVIDIA NeMo Guardrails 0.24.1 API server with the `altprobe` config |
 | `mock` | OpenAI-compatible `/v1/chat/completions` mock; no external LLM |
-| `redis` | APISIX plugin output consumed by Altprobe as `log_proxy` |
+| `redis` | APISIX request logs include request start time and listener address; Altprobe consumes `log_proxy` |
 | `altprobe` | Collector with `LLM_GUARD_PROVIDER=nemo` content inspection |
 | `opensearch` | OCSF 6003 assessments and dashboards |
 

@@ -79,7 +79,8 @@ services:
   openshell:
     build: ./openshell
     profiles: [simulator]
-    volumes: [./openshell-logs:/var/log/openshell]
+    volumes:
+      - ${OPENSHELL_SPOOL_DIR:-./openshell-logs}:/var/log/openshell
     depends_on: [apisix]
     environment:
       OPENSHELL_OCSF_LOG: /var/log/openshell/ocsf.jsonl
@@ -88,13 +89,12 @@ services:
       MODEL_URL: http://apisix:9080/test-api/v1/chat/completions
   shipper:
     build:
-      context: ../../connectors/shipper_altprobe
+      context: ../../connectors/shipper
       dockerfile: Dockerfile
-    entrypoint: [/bin/sh, -c]
-    command: ["until [ -s /var/log/openshell/ocsf.jsonl ]; do sleep 1; done; exec python /app/shipper.py --config /etc/shipper/config.json --once"]
+    command: ["--config", "/etc/shipper/config.json"]
     volumes:
       - ./shipper/config.json:/etc/shipper/config.json:ro
-      - ./openshell-logs:/var/log/openshell:ro
+      - ${OPENSHELL_SPOOL_DIR:-./openshell-logs}:/var/log/openshell:ro
     depends_on:
       redis: {condition: service_healthy}
   altprobe:
@@ -111,6 +111,8 @@ services:
       SOURCES_REDIS_HOST: redis
       SOURCES_REDIS_PORT: '6379'
       SOURCES_OPENSHELL_REDIS: log_openshell
+      SOURCES_PROXY_REDIS: log_proxy
+      ALTPROBE_GATEWAY_TYPE: apisix
       TRACE_MODE: 'off'
       SINKS_OS_URL: http://opensearch:9200
       SINKS_OS_USER: admin
@@ -126,7 +128,6 @@ services:
       shipper: {condition: service_started}
 volumes:
   opensearch-data: {}
-  openshell-logs: {}
 
 
 

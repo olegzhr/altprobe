@@ -5,9 +5,11 @@
     "suricata": {
       "path": "/var/log/suricata/eve.json",
       "redis_key": "log_suri",
+      "consumer_id": "42",
+      "consumer_name": "suricata-lab",
       "host_name": "suricata-node",
       "normalize": "suricata",
-      "event_types": ["tls", "dns", "flow", "http"]
+      "event_types": ["tls", "dns", "flow", "http", "alert"]
     }
   }
 }

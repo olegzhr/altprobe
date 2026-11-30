@@ -10,8 +10,9 @@ docker compose run --rm opensearch-dashboards-init
 
 Open Dashboards at `http://127.0.0.1:15601/app/dashboards`.
 Altprobe exports OpenShell sandbox events directly to OpenSearch using their
-native OCSF classes. The lab verifies process, authentication and lifecycle
-events as well as allowed and denied network actions.
+native OCSF classes. The verifier checks 4001 network decisions, 4002 HTTP
+URLs and 5019 configuration revision IDs for the current sandbox. The shared
+4002 mapping accepts both APISIX and OpenShell HTTP records.
 
 Canonical assets are `templates/`, `pipelines/`, `dashboards/index_patterns/`
 and `dashboards/saved_objects/`. Setup resolves paths relative to each script;
@@ -25,7 +26,10 @@ The OpenShell verifier checks the sandbox records indexed in OpenSearch.
 
 Provisioning overwrites bundled templates/saved objects and removes a fixed
 list of obsolete objects. Preserve user edits before refreshing assets.
-Templates affect new indices; migrate older mappings into a new index and
-verify before switching aliases. Data volumes and local PKI must be preserved.
+The fallback OCSF template supplies common fields for classes without a
+class-specific template. The 4002 template takes priority and maps
+`http_request.url` as `keyword`. Templates affect new indices. For older
+indices with different field types, migrate to a new index and verify before
+switching aliases. Preserve data volumes and local PKI.
 For standalone deployments and TLS/auth settings use the
 [OpenSearch connector guide](../../../connectors/opensearch/README.md).

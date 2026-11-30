@@ -20,6 +20,7 @@
 #include "helpers.h"
 #include "trace_config.h"
 #include "json_wire.h"
+#include "ocsf_classes.h"
 
 #include <algorithm>
 #include <cctype>
@@ -141,10 +142,6 @@ int Sinks::sendOcsfToLogSinks(const std::string& log, int ocsf_type, const std::
 int Sinks::sendOcsfToLogSinks(const std::string& log, int ocsf_type, const std::string& pipeline, const std::string& source) {
     if (source == "openshell") SysLog((char*)("[Sinks] openshell class=" + std::to_string(ocsf_type) + " os=" + (os_enable ? "1" : "0")).c_str());
 
-    if (ocsf_type != 0 && ocsf_type != 1007 && ocsf_type != 2002 && ocsf_type != 2004 &&
-        ocsf_type != 3002 && ocsf_type != 4001 && ocsf_type != 4002 && ocsf_type != 4005 &&
-        ocsf_type != 4007 && ocsf_type != 5019 && ocsf_type != 6002 && ocsf_type != 6003) return 1;
-
     int splunk_result = 1;
     if (splunk_enable) splunk_result = sendOcsfToSplunk(log, ocsf_type);
     int graylog_result = 1;
@@ -177,35 +174,9 @@ int Sinks::sendOcsfToLogSinks(const std::string& log, int ocsf_type, const std::
             port_str = is_https ? "443" : "9200";
         }
 
-        std::string index;
-        if (source == "openshell") {
-            if (ocsf_type == 0) index = getDateIndex("ocsf-1.8.0-0-base_event");
-            else if (ocsf_type == 1007) index = getDateIndex("ocsf-1.8.0-1007-process_activity");
-            else if (ocsf_type == 2004) index = getDateIndex("ocsf-1.8.0-2004-detection_finding");
-            else if (ocsf_type == 3002) index = getDateIndex("ocsf-1.8.0-3002-authentication");
-            else if (ocsf_type == 4001) index = getDateIndex("ocsf-1.8.0-4001-network_activity");
-            else if (ocsf_type == 4002) index = getDateIndex("ocsf-1.8.0-4002-http_activity");
-            else if (ocsf_type == 4007) index = getDateIndex("ocsf-1.8.0-4007-ssh_activity");
-            else if (ocsf_type == 5019) index = getDateIndex("ocsf-1.8.0-5019-device_config_state_change");
-            else if (ocsf_type == 6002) index = getDateIndex("ocsf-1.8.0-6002-application_lifecycle");
-            else index = getDateIndex("ocsf-1.8.0-6003-api_activity");
-        } else if (ocsf_type == 0) index = getDateIndex("ocsf-1.8.0-0-base_event");
-        else if (ocsf_type == 1007) index = getDateIndex("ocsf-1.8.0-1007-process_activity");
-        else if (ocsf_type == 2002) index = getDateIndex("ocsf-1.8.0-2002-vulnerability_finding");
-        else if (ocsf_type == 2004) index = getDateIndex("ocsf-1.8.0-2004-detection_finding");
-        else if (ocsf_type == 3002) index = getDateIndex("ocsf-1.8.0-3002-authentication");
-        else if (ocsf_type == 4001) index = getDateIndex("ocsf-1.8.0-4001-network_activity");
-        else if (ocsf_type == 4005) index = getDateIndex("ocsf-1.8.0-4005-network_activity");
-        else if (ocsf_type == 4007) index = getDateIndex("ocsf-1.8.0-4007-ssh_activity");
-        else if (ocsf_type == 5019) index = getDateIndex("ocsf-1.8.0-5019-device_config_state_change");
-        else if (ocsf_type == 6002) index = getDateIndex("ocsf-1.8.0-6002-application_lifecycle");
-        else if (ocsf_type == 6003) index = getDateIndex("ocsf-1.8.0-6003-api_activity");
-        else if (ocsf_type == 0) index = getDateIndex("ocsf-1.8.0-0-base_event");
-        else if (ocsf_type == 1007) index = getDateIndex("ocsf-1.8.0-1007-process_activity");
-        else if (ocsf_type == 3002) index = getDateIndex("ocsf-1.8.0-3002-authentication");
-        else if (ocsf_type == 5019) index = getDateIndex("ocsf-1.8.0-5019-device_config_state_change");
-        else if (ocsf_type == 6002) index = getDateIndex("ocsf-1.8.0-6002-application_lifecycle");
-        else index = getDateIndex("ocsf-1.8.0-4002-http_activity");
+        const std::string suffix = ocsfIndexSuffix(ocsf_type);
+        const std::string index = getDateIndex("ocsf-1.8.0-" + std::to_string(ocsf_type) + "-" +
+            (suffix.empty() ? "unmapped" : suffix));
 
         if (target.empty() || target.back() != '/') target += "/";
         target += index + "/_doc";
