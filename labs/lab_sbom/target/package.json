@@ -1,0 +1,10 @@
+{
+  "name": "sbom-target",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "axios": "0.21.1",
+    "lodash": "4.17.4",
+    "minimist": "1.2.0"
+  }
+}
