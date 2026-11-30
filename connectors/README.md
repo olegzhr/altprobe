@@ -22,6 +22,12 @@ log destinations. For gateway events, identity comes from the authenticated
 consumer when available, otherwise from the observed source address.
 Client identity headers are not trusted.
 
+APISIX exports the request start as `timestamp_ms` and the listener as
+`server_addr` and `server_port`. Altprobe uses the listener for the HTTP
+destination and preserves the request host in its HTTP metadata. Out-of-band
+shipper inputs require a provisioned numeric Consumer ID. See the
+[identity provisioning guide](../labs/IDENTITY-PROVISIONING.md).
+
 Discovery records also carry `gateway_origin_id` and a stable per-request
 `request_id`. Configure a unique origin for each gateway instance; keep it
 unchanged while replaying/retrying that instance's telemetry. Use

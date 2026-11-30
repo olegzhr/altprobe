@@ -9,9 +9,11 @@ docker compose run --rm opensearch-dashboards-init
 ```
 
 Open Dashboards at `http://127.0.0.1:5601/app/dashboards`.
-Altprobe exports Suricata DNS (4001), network flow (4005) and TLS (4007)
-observations directly to OpenSearch. HTTP observations attached to IDS alerts
-can enter the HTTP inspection pipeline.
+Altprobe exports Suricata DNS (4003), network flow and TLS (both 4001,
+separated by `unmapped.source_event_type`) and HTTP (4002) observations
+directly to OpenSearch. IDS alerts become 2004 Detection Findings; HTTP
+observations attached to alerts additionally enter the HTTP inspection
+pipeline.
 
 Canonical assets are `templates/`, `pipelines/`, `dashboards/index_patterns/`
 and `dashboards/saved_objects/`. Setup resolves paths relative to each script;

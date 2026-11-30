@@ -43,8 +43,6 @@ else()
     set(YAML_TARGET ${YAML_CPP_LIBRARIES})
 endif()
 
-add_subdirectory(shared)
-
 set(PROTO_DIR ${CMAKE_CURRENT_SOURCE_DIR}/proto)
 set(GEN_DIR ${CMAKE_CURRENT_BINARY_DIR}/generated)
 file(MAKE_DIRECTORY ${GEN_DIR})
@@ -76,6 +74,12 @@ set(ALTPROBE_SOURCES
     sinks.cpp
     source.cpp
     trace.cpp
+    api_guard.cpp
+    identity.cpp
+    inventory_decode.cpp
+    listener_transport.cpp
+    request_classifier.cpp
+    signal_names.cpp
 )
 
 set(OTLP_PROTOS
@@ -129,7 +133,6 @@ target_compile_options(altprobe_core
 
 target_link_libraries(altprobe_core
     PUBLIC
-        probe_shared
         Boost::thread
         Boost::iostreams
         Boost::regex
@@ -163,6 +166,7 @@ set(PROBE_TEST_DRIVERS
     test_log_ack
     test_modsec_identity
     test_normalization
+    test_ocsf_normalization
     test_source_lifecycle
     test_product_controls
     test_proxy_file

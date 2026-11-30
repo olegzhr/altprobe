@@ -1,9 +1,11 @@
-﻿#!/usr/bin/env python3
-"""Small LangChain client in a simulated OpenShell sandbox.
+#!/usr/bin/env python3
+"""Pipeline-only OpenShell fixture.
 
-The real OpenShell supervisor writes the same OCSF 1.8 JSONL records. This
-container makes the lab deterministic and exercises every class OpenShell can
-emit without requiring a GPU or a live gateway.
+This is NOT native OpenShell telemetry. It writes hand-built OCSF records so the
+shipper -> Redis -> Altprobe -> OpenSearch path can be tested without a gateway.
+Every record carries unmapped.synthetic=true and an Altprobe lab product
+identity; the native mode uses workload.py and the real supervisor OCSF-JSON
+stream instead.
 """
 from __future__ import annotations
 import json
@@ -30,9 +32,10 @@ def base(cls, name, activity, action=None, severity=1, **extra):
         "time": int(time.time() * 1000),
         "severity_id": severity,
         "severity": {1: "Informational", 2: "Low", 3: "Medium", 4: "High", 5: "Critical"}[severity],
-        "metadata": {"version": "1.8.0", "product": {"name": "OpenShell Sandbox Supervisor",
-                                                     "vendor_name": "OpenShell", "version": "0.1.7"},
+        "metadata": {"version": "1.8.0", "product": {"name": "Altprobe OpenShell Simulator",
+                                                     "vendor_name": "Altprobe", "version": "lab"},
                      "uid": f"seed-{cls}-{int(time.time() * 1000)}"},
+        "unmapped": {"synthetic": True, "source_event_type": "openshell_simulator"},
         "device": {"hostname": HOST, "type_id": 99, "type": "Sandbox",
                    "os": {"name": "Linux", "type_id": 200, "type": "Linux"},
                    "container": {"name": CONTAINER, "uid": "sandbox-uid"}},

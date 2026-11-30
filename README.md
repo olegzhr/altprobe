@@ -112,10 +112,11 @@ metadata and bodies. API Guard adds semantic MCP/A2A detection, the
 correlator adds risk scoring and MITRE ATLAS mapping, and CRS verdicts cover
 proxied requests and responses.
 
-- **Out-of-band - Sandbox runtime events** The OpenShell integration forwards
-native OCSF from the sandbox and instrumented workloads. Depending on what the
-source emits, records can show process activity, authentication, application
-lifecycle events and policy outcomes such as denied connections.
+- **Out-of-band - Sandbox runtime events** Altprobe ingests native OCSF from
+OpenShell and preserves the producer's class IDs. HTTP records use the same
+URL and message field types as gateway records. Depending on the source,
+events can show process activity, authentication, application lifecycle and
+policy outcomes such as denied connections.
 
 - **Out-of-band - Network observations** Suricata runs with IDS rules that flag
 direct connections to unknown LLM providers outside the AI Gateway. EVE
@@ -127,6 +128,12 @@ Altprobe exports both out-of-band sources directly to the SIEM. The in-band
 correlator processes HTTP and its application-layer detection signals. When a
 Suricata IDS alert includes an HTTP observation, that observation can enter the
 HTTP inspection pipeline.
+
+The shared shipper requires the provisioned numeric Alertflex Consumer ID for
+out-of-band attribution. APISIX logs the authenticated Consumer ID when its
+authentication integration supplies one, together with the request start time
+and listener address. For setup and the limits of identity matching, see the
+[provisioning guide](labs/IDENTITY-PROVISIONING.md).
 
 [Suricata lab](labs/lab_suricata/README.md) · [OpenShell lab](labs/lab_openshell/README.md)
 
@@ -143,8 +150,9 @@ receives inventory, incidents and triggered traces.
 | Prebuilt WAF (ModSecurity + OWASP CRS) | CRS verdicts for proxied requests and responses | 2004 Detection Finding | yes | yes | yes | incidents | gateway labs |
 | API Guard (MCP/A2A semantics) | Parsed request metadata and bodies | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
 | In-band correlator | HTTP, MCP and API events with application-layer detection signals | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
-| Suricata | EVE JSON, file or Redis (`suricata_log` / `suricata_redis`) | 4001 DNS, 4002 HTTP, 4005 flow, 4007 TLS, 2004 alerts | yes | yes | yes | incidents | `lab_suricata` |
-| OpenShell | Native OCSF JSONL, file or Redis | original OCSF classes | yes | yes | yes | — | `lab_openshell` |
+| Suricata | EVE JSON, file or Redis (`suricata_log` / `suricata_redis`) | 4003 DNS, 4001 network/TLS/flows, 4002 HTTP, 2004 alerts | yes | yes | yes | incidents | `lab_suricata` |
+| OpenShell | Native supervisor OCSF-JSON, file or Redis | original OCSF classes (4001, 4002, 4007, 2004, 3002, …) | yes | yes | yes | — | `lab_openshell` native mode |
+| OpenShell simulator | Hand-built OCSF fixture (`unmapped.synthetic=true`) | 0, 1007, 2004, 3002, 4001, 4002, 4007, 5019, 6002, 6003 | yes | yes | yes | — | `lab_openshell` simulator mode |
 | Trivy SBOM | CycloneDX scan output | 2002 Vulnerability Finding | yes | yes | yes | incidents | `lab_sbom` |
 | Guardrails (Ollama / NeMo) | Captured request/response bodies | 6003 API Activity | yes | yes | yes | incidents | `lab_nemo` |
 | OTLP traces | gRPC 4317 / HTTP 4318 from AI services | OTLP/JSON spans | yes | yes | yes | traces | — |
@@ -226,15 +234,14 @@ queue saturation in its log.
 
 ## Screenshots
 
-| OCSF sources | AI/MCP signals |
+| AI/MCP signals | Vulnerability findings |
 |---|---|
-| ![OCSF sources](img/ocsf_sources.png) | ![AI/MCP signals](img/mcp_signals.png) |
-
-| Network flows | Vulnerability findings |
-|---|---|
-| ![Network flows](img/network_flows.png) | ![Vulnerability findings](img/vulnr_findings.png) |
+| ![AI/MCP signals](img/mcp_signals.png) | ![Vulnerability findings](img/vulnr_findings.png) |
 
 ![MITRE ATLAS coverage](img/mitre_atlas.png)
+
+The current Network Activity dashboard groups flows and TLS under class 4001.
+See the [OpenSearch assets](connectors/opensearch/README.md) for setup.
 
 ## Install the release
 
@@ -287,7 +294,7 @@ against the release `SHA256SUMS`.
 | [`lab_traefik`](labs/lab_traefik/README.md) | Traefik |
 | [`lab_nemo`](labs/lab_nemo/README.md) | NeMo Guardrails with LangChain, APISIX and a mock LLM |
 | [`lab_sbom`](labs/lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings |
-| [`lab_suricata`](labs/lab_suricata/README.md) | Suricata TLS/DNS/flow and OCSF telemetry |
+| [`lab_suricata`](labs/lab_suricata/README.md) | Suricata TLS, DNS, flow, HTTP and detection findings |
 | [`lab_openshell`](labs/lab_openshell/README.md) | NVIDIA OpenShell OCSF telemetry |
 
 ## Configuration

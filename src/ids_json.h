@@ -47,21 +47,112 @@ inline std::string idsEndpoint(const std::string& ip, int port) {
     if (!ip.empty()) out += "\"ip\":" + jsonQuote(ip) + ",";
     return out + "\"port\":" + std::to_string(port) + "}";
 }
-inline std::string idsEnvelope(const Event& e, int cls, int activity, const std::string& sensor) {
-    const std::string cls_name = cls == 2004 ? "Detection Finding" : cls == 4001 ? "DNS Activity" :
-        cls == 4002 ? "HTTP Activity" : cls == 4007 ? "TLS Activity" : "Network Activity";
+
+// OCSF 1.8 class names and categories. The converter, the sink routing and the
+// dashboard/index contract all read this one table; do not add a second list.
+inline const char* idsClassName(int cls) {
+    switch (cls) {
+        case 0: return "Base Event";
+        case 1007: return "Process Activity";
+        case 2002: return "Vulnerability Finding";
+        case 2004: return "Detection Finding";
+        case 3002: return "Authentication";
+        case 4001: return "Network Activity";
+        case 4002: return "HTTP Activity";
+        case 4003: return "DNS Activity";
+        case 4005: return "RDP Activity";
+        case 4007: return "SSH Activity";
+        case 5019: return "Device Config State Change";
+        case 6002: return "Application Lifecycle";
+        case 6003: return "API Activity";
+        default: return "Unknown";
+    }
+}
+inline int idsCategoryUid(int cls) {
+    if (cls == 1007) return 1;
+    if (cls == 2002 || cls == 2004) return 2;
+    if (cls == 3002) return 3;
+    if (cls >= 4001 && cls <= 4007) return 4;
+    if (cls == 5019) return 5;
+    if (cls == 6002 || cls == 6003) return 6;
+    return 0;
+}
+inline const char* idsCategoryName(int uid) {
+    switch (uid) {
+        case 1: return "System Activity";
+        case 2: return "Findings";
+        case 3: return "Identity & Access Management";
+        case 4: return "Network Activity";
+        case 5: return "Discovery";
+        case 6: return "Application Activity";
+        default: return "Uncategorized";
+    }
+}
+
+// DNS rcode string from Suricata EVE to the OCSF numeric rcode_id.
+inline int idsRcodeId(const std::string& rcode) {
+    if (rcode == "NOERROR") return 0;
+    if (rcode == "FORMERR") return 1;
+    if (rcode == "SERVFAIL") return 2;
+    if (rcode == "NXDOMAIN") return 3;
+    if (rcode == "NOTIMP") return 4;
+    if (rcode == "REFUSED") return 5;
+    if (rcode == "YXDOMAIN") return 6;
+    if (rcode == "YXRRSET") return 7;
+    if (rcode == "NXRRSET") return 8;
+    if (rcode == "NOTAUTH") return 9;
+    if (rcode == "NOTZONE") return 10;
+    return 99;
+}
+
+// EVE DNS answers -> OCSF answers[] (dns_answer objects). EVE uses rrtype and
+// rdata; OCSF uses type and rdata. Unknown extra fields are intentionally not
+// copied so the record validates against the OCSF schema.
+inline std::string idsAnswers(const Json& answers) {
+    std::string out = "[";
+    bool first = true;
+    for (const auto& item : answers.children) {
+        const Json& a = item.second;
+        const std::string rdata = a.string("rdata");
+        const std::string type = a.string("rrtype");
+        if (rdata.empty() && type.empty()) continue;
+        if (!first) out += ",";
+        first = false;
+        out += "{\"rdata\":" + jsonQuote(rdata);
+        if (!type.empty()) out += ",\"type\":" + jsonQuote(type);
+        const long ttl = idsNumber(a, "ttl");
+        if (ttl > 0) out += ",\"ttl\":" + std::to_string(ttl);
+        const std::string cls = a.string("class");
+        if (!cls.empty()) out += ",\"class\":" + jsonQuote(cls);
+        out += "}";
+    }
+    return out + "]";
+}
+
+inline std::string idsEnvelope(const Event& e, int cls, int activity, const std::string& sensor,
+                               const std::string& source_event_type, const std::string& class_fields,
+                               const std::string& source_direction = "") {
+    const int category = idsCategoryUid(cls);
     std::string agent;
     if (!e.consumer_id.empty() || !e.consumer_name.empty()) {
         agent = ",\"agent\":{\"id\":" + jsonQuote(e.consumer_id) +
             ",\"name\":" + jsonQuote(e.consumer_name) + "}";
     }
-    return "{\"class_name\":" + jsonQuote(cls_name) + ",\"category_name\":" +
-        jsonQuote(cls == 2004 ? "Findings" : "Network Activity") + ",\"class_uid\":" + std::to_string(cls) + ",\"category_uid\":" + (cls == 2004 ? "2" : "4") +
-        ",\"activity_id\":" + std::to_string(activity) + ",\"action_id\":" + (cls == 2004 ? "2" : "1") + ",\"type_uid\":" + std::to_string(cls * 100 + activity) +
-        ",\"time\":" + std::to_string(e.ts) + ",\"metadata\":{\"version\":\"1.8.0\",\"log_name\":" +
+    std::string unmapped = ",\"unmapped\":{\"source_event_type\":" + jsonQuote(source_event_type);
+    if (!source_direction.empty())
+        unmapped += ",\"source_direction\":" + jsonQuote(source_direction);
+    return "{\"class_name\":" + jsonQuote(idsClassName(cls)) +
+        ",\"category_name\":" + jsonQuote(idsCategoryName(category)) +
+        ",\"class_uid\":" + std::to_string(cls) +
+        ",\"category_uid\":" + std::to_string(category) +
+        ",\"activity_id\":" + std::to_string(activity) +
+        ",\"type_uid\":" + std::to_string(cls * 100 + activity) +
+        ",\"time\":" + std::to_string(e.ts) +
+        ",\"metadata\":{\"version\":\"1.8.0\",\"log_name\":" +
         jsonQuote(sensor + "_alertflex") + ",\"logged_time\":" + std::to_string(e.observed_ts) +
         ",\"product\":{\"name\":" + jsonQuote(sensor) + ",\"vendor_name\":" + jsonQuote(sensor) +
         "}},\"device\":{\"hostname\":" + jsonQuote(e.host_id) + "},\"src_endpoint\":" +
-        idsEndpoint(e.src_ip, e.src_port) + ",\"dst_endpoint\":" + idsEndpoint(e.dst_ip, e.dst_port) + agent;
+        idsEndpoint(e.src_ip, e.src_port) + ",\"dst_endpoint\":" + idsEndpoint(e.dst_ip, e.dst_port) +
+        agent + unmapped + "}," + class_fields + "}";
 }
 #endif

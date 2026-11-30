@@ -1,6 +1,6 @@
 {
   "index_patterns": [
-    "ocsf-1.8.0-4005-network_activity*"
+    "ocsf-1.8.0-4001-network_activity*"
   ],
   "priority": 10,
   "template": {
@@ -41,30 +41,19 @@
         "activity_name": {
           "type": "keyword"
         },
-        "start_time": {
-          "type": "date",
-          "format": "epoch_millis"
-        },
-        "end_time": {
-          "type": "date",
-          "format": "epoch_millis"
-        },
         "connection_info": {
           "properties": {
-            "packets": {
+            "protocol_name": {
+              "type": "keyword"
+            },
+            "protocol_num": {
               "type": "long"
             },
-            "bytes": {
+            "direction_id": {
               "type": "long"
             },
-            "age": {
-              "type": "long"
-            },
-            "min_ttl": {
-              "type": "long"
-            },
-            "max_ttl": {
-              "type": "long"
+            "uid": {
+              "type": "keyword"
             }
           }
         },
@@ -133,6 +122,77 @@
                   "type": "keyword"
                 }
               }
+            }
+          }
+        },
+        "traffic": {
+          "properties": {
+            "bytes": {
+              "type": "long"
+            },
+            "bytes_in": {
+              "type": "long"
+            },
+            "bytes_out": {
+              "type": "long"
+            },
+            "packets": {
+              "type": "long"
+            },
+            "packets_in": {
+              "type": "long"
+            },
+            "packets_out": {
+              "type": "long"
+            },
+            "start_time": {
+              "type": "date",
+              "format": "epoch_millis"
+            },
+            "end_time": {
+              "type": "date",
+              "format": "epoch_millis"
+            }
+          }
+        },
+        "tls": {
+          "properties": {
+            "sni": {
+              "type": "keyword"
+            },
+            "version": {
+              "type": "keyword"
+            },
+            "ja3_hash": {
+              "type": "keyword"
+            },
+            "certificate": {
+              "properties": {
+                "issuer": {
+                  "type": "keyword"
+                },
+                "subject": {
+                  "type": "keyword"
+                },
+                "serial_number": {
+                  "type": "keyword"
+                },
+                "not_before": {
+                  "type": "date",
+                  "format": "epoch_millis"
+                },
+                "not_after": {
+                  "type": "date",
+                  "format": "epoch_millis"
+                }
+              }
+            }
+          }
+        },
+        "unmapped": {
+          "properties": {
+            "source_event_type": {
+              "type": "keyword"
             }
           }
         }

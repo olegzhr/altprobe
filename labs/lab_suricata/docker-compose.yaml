@@ -1,9 +1,9 @@
-# Suricata lab: real Suricata captures TLS/DNS/flow traffic, the shared shipper
-# forwards events to Redis, and Altprobe writes OCSF 4007/4001/4005.
+# Suricata lab: real Suricata captures DNS/TLS/HTTP/flow traffic and IDS
+# alerts, the shared shipper forwards events to Redis, and Altprobe writes
+# OCSF 4003 (DNS), 4001 (Network/TLS/flows), 4002 (HTTP) and 2004 (alerts).
 #
-# A small traffic generator creates
-# outbound LLM traffic against a local TLS endpoint and DNS server, so the
-# Suricata path is the only sensor under test.
+# A small traffic generator creates outbound LLM-like traffic against local
+# DNS/TLS/HTTP endpoints, so the Suricata path is the only sensor under test.
 #
 # Start from this directory:
 #   docker compose up -d --build
@@ -103,6 +103,15 @@ services:
       default:
         ipv4_address: 172.28.0.30
 
+  # Local HTTP endpoint for the IDS alert scenario (MCP tools/call) and the
+  # benign control request.
+  http:
+    build:
+      context: ./http
+    networks:
+      default:
+        ipv4_address: 172.28.0.40
+
   # Generates traffic on the lab bridge; Suricata runs on the host network and
   # captures that bridge directly (br-<network-id>).
   traffic:
@@ -115,6 +124,8 @@ services:
       dns:
         condition: service_started
       tls:
+        condition: service_started
+      http:
         condition: service_started
 
   suricata:
@@ -129,8 +140,9 @@ services:
         condition: service_started
     volumes:
       - suricata-logs:/var/log/suricata
+      - ../../ids-rules/suricata.rules:/etc/suricata/rules/altprobe.rules:ro
     healthcheck:
-      test: ["CMD-SHELL", "grep -q '\"event_type\":\"tls\"' /var/log/suricata/eve.json"]
+      test: ["CMD-SHELL", "[ -f /var/log/suricata/rules-ok ] && grep -q '\"event_type\":\"tls\"' /var/log/suricata/eve.json"]
       interval: 3s
       timeout: 3s
       retries: 60
@@ -167,12 +179,10 @@ services:
       - SOURCES_REDIS_HOST=redis
       - SOURCES_REDIS_PORT=6379
       - SOURCES_SURICATA_REDIS=log_suri
-      - CORRELATOR_OUTBOUND_ENABLED=true
-      - CORRELATOR_OUTBOUND_SETTLE_MS=3000
       - SINKS_OS_URL=http://opensearch:9200
       - SINKS_OS_USER=admin
       - SINKS_OS_PWD=admin
-      - SINKS_OS_TYPES=OCSF
+      - SINKS_OS_TYPES=OCSF,HTTP
       - SINKS_AF_URL=
       - SINKS_AF_KEY=
     volumes:

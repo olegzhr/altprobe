@@ -5,7 +5,7 @@ import json
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 MODULE = Path(__file__).with_name("shipper.py")
@@ -19,7 +19,7 @@ class ShipperTest(unittest.TestCase):
     def test_partial_record_and_rotation(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "events.jsonl"
-            source = shipper.Source("test", path, "events")
+            source = shipper.Source("test", path, "events", consumer_id="42")
             client = Mock()
             path.write_bytes(b'{"a":')
             shipper.tail_once(client, source)
@@ -44,17 +44,40 @@ class ShipperTest(unittest.TestCase):
             path.write_bytes(b'[]\nnull\n"text"\n42\n{bad}\n\xff\n'
                              b'{"output_fields":{"evt.type":[]}}\n'
                              b'{"event_type":[]}\n{"event_type":"tls"}\n')
-            source = shipper.Source("test", path, "events", host_name="node", event_types={"tls"})
+            source = shipper.Source("test", path, "events", consumer_id="42",
+                                    host_name="node", event_types={"tls"})
             client = Mock()
             shipper.tail_once(client, source)
             client.rpush.assert_called_once()
             self.assertEqual(json.loads(client.rpush.call_args.args[1])["event_type"], "tls")
 
+    def test_spool_replacement_at_open_does_not_replay_records(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "events.jsonl"
+            source = shipper.Source("test", path, "events", consumer_id="42")
+            client = Mock()
+            path.write_bytes(b'{"seq":1}\n')
+            shipper.tail_once(client, source)
+            path.write_bytes(b'{"seq":1}\n{"seq":2}\n')
+            replacement = path.with_suffix(".tmp")
+            replacement.write_bytes(b'{"seq":3}\n{"seq":4}\n')
+            real_open = Path.open
+
+            def replace_and_open(path, mode):
+                replacement.replace(path)
+                return real_open(path, mode)
+
+            with patch.object(Path, "open", replace_and_open):
+                shipper.tail_once(client, source)
+            shipper.tail_once(client, source)
+            self.assertEqual([json.loads(call.args[1])["seq"]
+                              for call in client.rpush.call_args_list], [1, 3, 4])
+
     def test_redis_retry_starts_at_unacknowledged_record(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "events.jsonl"
             path.write_bytes(b'{"a":1}\n{"a":2}\n')
-            source = shipper.Source("test", path, "events")
+            source = shipper.Source("test", path, "events", consumer_id="42")
             client = Mock()
             client.rpush.side_effect = [1, shipper.redis.ConnectionError("offline")]
             with self.assertRaises(shipper.redis.ConnectionError):
@@ -62,12 +85,113 @@ class ShipperTest(unittest.TestCase):
             self.assertEqual(source.offset, len(b'{"a":1}\n'))
             client.rpush.side_effect = None
             shipper.tail_once(client, source)
-            self.assertEqual(json.loads(client.rpush.call_args.args[1]), {"a": 2})
+            record = json.loads(client.rpush.call_args.args[1])
+            self.assertEqual(record["a"], 2)
+            self.assertEqual(record["agent"]["id"], "42")
 
-    def test_agent_identity_is_stamped(self):
+    def test_consumer_id_is_stamped_as_agent_id(self):
         source = shipper.Source("test", Path("/none"), "events", consumer_id="42", consumer_name="claude-code")
-        document = shipper.normalize(source, {"event_type": "tls", "agent": {"id": "old"}})
+        document = shipper.normalize(source, {"event_type": "tls"})
         self.assertEqual(document["agent"], {"id": "42", "name": "claude-code"})
+
+    def test_invalid_or_missing_consumer_id_is_dropped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "events.jsonl"
+            path.write_bytes(b'{"event_type":"tls"}\n'
+                             b'{"event_type":"tls","agent":{"id":"agent-7"}}\n'
+                             b'{"event_type":"tls","consumer_id":"042"}\n'
+                             b'{"event_type":"tls","consumer_id":"7"}\n')
+            source = shipper.Source("test", path, "events")
+            client = Mock()
+            shipper.tail_once(client, source)
+            client.rpush.assert_called_once()
+            record = json.loads(client.rpush.call_args.args[1])
+            self.assertEqual(record["consumer_id"], "7")
+            self.assertEqual(record["agent"]["id"], "7")
+            self.assertEqual(source.offset, len(path.read_bytes()))
+
+    def test_conflicting_consumer_ids_are_dropped(self):
+        source = shipper.Source("test", Path("/none"), "events", consumer_id="42")
+        self.assertIsNone(shipper.normalize(
+            source, {"event_type": "tls", "agent": {"id": "43"}}))
+        self.assertIsNone(shipper.normalize(
+            source, {"event_type": "tls", "consumer_id": "42", "agent": {"id": "43"}}))
+        document = shipper.normalize(
+            source, {"event_type": "tls", "consumer_id": "42"})
+        self.assertEqual(document["agent"]["id"], "42")
+
+    def test_identity_map_resolves_per_sandbox(self):
+        source = shipper.Source("test", Path("/none"), "events",
+                                identity_map={"agent-a": "42", "sandbox-b": "43"})
+        a = shipper.normalize(source, {"event_type": "network",
+                                       "device": {"container": {"uid": "agent-a", "name": "ai-a"}}})
+        self.assertEqual(a["agent"]["id"], "42")
+        b = shipper.normalize(source, {"event_type": "network",
+                                       "device": {"container": {"uid": "sandbox-b"}}})
+        self.assertEqual(b["agent"]["id"], "43")
+        self.assertIsNone(shipper.normalize(source, {
+            "event_type": "network", "device": {"container": {"uid": "agent-c"}}}))
+        self.assertIsNone(shipper.normalize(source, {
+            "event_type": "authentication", "unmapped": {}}))
+        self.assertIsNone(shipper.normalize(source, {
+            "event_type": "network", "device": {"container": {"uid": "agent-a"}},
+            "consumer_id": "43"}))
+        gateway = shipper.normalize(source, {
+            "event_type": "authentication", "unmapped": {"sandbox_id": "sandbox-b"}})
+        self.assertEqual(gateway["agent"]["id"], "43")
+
+    def test_identity_map_loads_relative_to_config(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mapping = root / "consumer-map.json"
+            mapping.write_text(json.dumps({"sandboxes": {
+                "agent-a": "42", "agent-b": {"consumer_id": "43"}}}), encoding="utf-8")
+            config = root / "config.json"
+            config.write_text(json.dumps({
+                "identity_map": "consumer-map.json",
+                "sources": {"openshell": {"path": "/tmp/ocsf.jsonl",
+                                          "redis_key": "log_openshell"}}}), encoding="utf-8")
+            _, sources = shipper.load_config(config)
+            self.assertEqual(sources[0].identity_map, {"agent-a": "42", "agent-b": "43"})
+
+    def test_all_mapped_aliases_must_agree(self):
+        source = shipper.Source("test", Path("/none"), "events", identity_map={
+            "uuid-a": "42", "agent-a": "42", "uuid-b": "43", "agent-b": "43"})
+        for alias in ({"device": {"container": {"uid": "uuid-a", "name": "agent-b"}}},
+                      {"device": {"container": {"uid": "uuid-a"}},
+                       "unmapped": {"sandbox_id": "uuid-b"}}):
+            with self.subTest(alias=alias):
+                self.assertIsNone(shipper.normalize(source, {**alias, "consumer_id": "42"}))
+        event = shipper.normalize(source, {
+            "device": {"container": {"uid": "uuid-a", "name": "agent-a"}},
+            "unmapped": {"sandbox_id": "uuid-a", "sandbox_name": "agent-a"},
+        })
+        self.assertEqual(event["agent"]["id"], "42")
+
+    def test_empty_configured_map_cannot_fall_back_to_consumer_id(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config = root / "config.json"
+            config.write_text(json.dumps({
+                "identity_map": "consumer-map.json",
+                "sources": {"openshell": {"path": "/tmp/ocsf.jsonl",
+                                          "redis_key": "log_openshell", "consumer_id": "42"}},
+            }), encoding="utf-8")
+            for sandboxes in ({}, {"agent-a": "042"}):
+                with self.subTest(sandboxes=sandboxes):
+                    (root / "consumer-map.json").write_text(
+                        json.dumps({"sandboxes": sandboxes}), encoding="utf-8")
+                    _, sources = shipper.load_config(config)
+                    self.assertIsNone(shipper.normalize(sources[0], {
+                        "agent": {"id": "42"}, "unmapped": {"sandbox_name": "agent-a"},
+                    }))
+
+    def test_consumer_id_must_be_numeric_rec_id(self):
+        for value in ("", "0", "042", "agent-7", "-1", "1" * 20, "１２",
+                      "9223372036854775808"):
+            self.assertFalse(shipper.valid_consumer_id(value), value)
+        for value in ("1", "42", "9223372036854775807"):
+            self.assertTrue(shipper.valid_consumer_id(value), value)
 
     def test_load_config(self):
         with tempfile.TemporaryDirectory() as directory:

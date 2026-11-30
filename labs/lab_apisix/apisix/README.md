@@ -1,7 +1,9 @@
 # APISIX lab gateway
 
 APISIX with a custom `redis-logger` plugin that writes one JSON record per
-proxied request to Redis or a JSON-lines file.
+proxied request to Redis or a JSON-lines file. Each record includes
+`timestamp_ms` for request start and `server_addr`/`server_port` for the
+listener.
 
 ## Routes
 

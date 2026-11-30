@@ -40,10 +40,13 @@ Offline regressions:
 
 ```bash
 python3 labs/tests/test_source_runs.py
+python3 labs/tests/test_ocsf_assets.py
 python3 connectors/shipper_altprobe/test_shipper.py
 ```
 
-`test_connector_records.lua` runs actual APISIX/Kong Lua handlers with
-isolated adapters. Invoke `luajit labs/tests/test_connector_records.lua .` from
-the repository root with `cjson.safe` installed on `LUA_CPATH`. No gateway,
-Redis or OpenSearch is contacted.
+`test_connector_records.lua` runs the APISIX/Kong Lua handlers with
+isolated adapters, including the request start time and listener fields in
+the APISIX lab copies. Run `lua5.1 labs/tests/test_connector_records.lua .`
+from the repository root with `cjson.safe` installed. The tests use no live
+gateway, Redis or OpenSearch. CI runs these checks with the source-lab,
+OpenSearch asset and shipper checks above.

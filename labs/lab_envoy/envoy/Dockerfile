@@ -1,5 +1,5 @@
-# Образ зафиксирован по digest: тег `latest` изменяем, digest — нет.
-# Обновление: docker buildx imagetools inspect envoyproxy/ai-gateway-cli:latest
+# Pin the image digest so a moving `latest` tag cannot change the build.
+# To refresh it, run docker buildx imagetools inspect envoyproxy/ai-gateway-cli:latest.
 FROM envoyproxy/ai-gateway-cli@sha256:f2380af10e7beeca263fb01b2315cd6b5d4cd86169dee7150a221da3119b3110 AS aigw
 
 # Runs the Envoy data-plane binary that ships inside the Envoy AI Gateway CLI

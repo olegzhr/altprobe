@@ -78,12 +78,25 @@ bool parseSuricataRecord(const std::string& line, const std::string& default_hos
         Event n = e; n.signal = SIG_TLS_SNI_LLM; n.network_evidence = "tls_sni";
         out.network.push_back(std::move(n));
     }
+    const bool alert_event = type == "alert" && alert.kind == 'o';
+    int activity_class = 0;
+    std::string activity_ocsf;
+
     if (type == "tls") {
-        out.class_uid = 4007;
-        out.ocsf = idsEnvelope(e, 4007, 1, "suricata") + ",\"severity_id\":1,\"tls\":{\"sni\":" +
-            jsonQuote(e.sni) + ",\"subject\":" + jsonQuote(tls.string("subject")) + ",\"issuer\":" +
-            jsonQuote(tls.string("issuerdn")) + ",\"version\":" + jsonQuote(tls.string("version")) +
-            ",\"ja3_hash\":" + jsonQuote(e.ja3) + "}}";
+        // OCSF has no TLS class: a ClientHello is Network Activity (4001) and
+        // the TLS detail lives in the tls object.
+        std::string certificate;
+        const std::string subject = tls.string("subject");
+        const std::string issuer = tls.string("issuerdn");
+        if (!subject.empty() || !issuer.empty()) {
+            certificate = ",\"certificate\":{\"subject\":" + jsonQuote(subject) +
+                ",\"issuer\":" + jsonQuote(issuer) + "}";
+        }
+        activity_class = 4001;
+        activity_ocsf = idsEnvelope(e, 4001, 1, "suricata", "tls",
+            "\"severity_id\":1,\"tls\":{\"sni\":" + jsonQuote(e.sni) +
+            ",\"version\":" + jsonQuote(tls.string("version")) +
+            ",\"ja3_hash\":" + jsonQuote(e.ja3) + certificate + "}");
     } else if (type == "dns" || (type == "alert" && dns.kind == 'o')) {
         std::string query = dns.string("rrname"), rrtype = dns.string("rrtype");
         if (query.empty()) query = idsChild(dns, "query").string("rrname");
@@ -127,22 +140,39 @@ bool parseSuricataRecord(const std::string& line, const std::string& default_hos
                     for (const auto& item : idsChild(grouped, kind).children) addAnswer(item.second.text);
             }
         }
-        out.class_uid = 4001;
-        out.ocsf = idsEnvelope(e, 4001, 1, "suricata") + ",\"severity_id\":1,\"dns_query\":{\"hostname\":" +
-            jsonQuote(query) + ",\"type\":" + jsonQuote(dns_type) + ",\"rrtype\":" + jsonQuote(rrtype) +
-            ",\"rcode\":" + jsonQuote(dns.string("rcode")) + ",\"query_id\":" + std::to_string(idsNumber(dns, "id")) + "}";
-        if (answers.kind == 'a') out.ocsf += ",\"dns_answers\":" + wireJson(answers);
-        out.ocsf += "}";
+        const int dns_activity = answer ? 2 : 1;
+        std::string query_json = "{\"hostname\":" + jsonQuote(query);
+        if (!rrtype.empty()) query_json += ",\"type\":" + jsonQuote(rrtype);
+        const long packet_uid = idsNumber(dns, "id");
+        if (packet_uid > 0) query_json += ",\"packet_uid\":" + std::to_string(packet_uid);
+        query_json += "}";
+        activity_class = 4003;
+        std::string fields = "\"severity_id\":1,\"query\":" + query_json;
+        const std::string rcode = dns.string("rcode");
+        if (!rcode.empty()) {
+            fields += ",\"rcode\":" + jsonQuote(rcode) +
+                ",\"rcode_id\":" + std::to_string(idsRcodeId(rcode));
+        }
+        if (answers.kind == 'a' && !answers.children.empty())
+            fields += ",\"answers\":" + idsAnswers(answers);
+        activity_ocsf = idsEnvelope(e, 4003, dns_activity, "suricata", "dns", fields);
     } else if (type == "flow" || type == "netflow") {
         const auto& f = idsChild(doc, type);
         long bytes = type == "flow" ? idsNumber(f, "bytes_toserver") + idsNumber(f, "bytes_toclient") : idsNumber(f, "bytes");
         long packets = type == "flow" ? idsNumber(f, "pkts_toserver") + idsNumber(f, "pkts_toclient") : idsNumber(f, "pkts");
-        out.class_uid = 4005;
-        out.ocsf = idsEnvelope(e, 4005, 1, "suricata") + ",\"severity_id\":1,\"connection_info\":{\"bytes\":" +
-            std::to_string(std::max(0L, bytes)) + ",\"packets\":" + std::to_string(std::max(0L, packets)) +
-            ",\"protocol_name\":" + jsonQuote(e.protocol) + "},\"start_time\":" +
-            std::to_string(parseTimeToMillis(f.string("start"))) + ",\"end_time\":" +
-            std::to_string(parseTimeToMillis(f.string("end"))) + "}";
+        activity_class = 4001;
+        std::string traffic = "{\"bytes\":" + std::to_string(std::max(0L, bytes)) +
+            ",\"packets\":" + std::to_string(std::max(0L, packets));
+        const auto start_time = parseTimeToMillis(f.string("start"));
+        const auto end_time = parseTimeToMillis(f.string("end"));
+        if (start_time > 0) traffic += ",\"start_time\":" + std::to_string(start_time);
+        if (end_time > 0) traffic += ",\"end_time\":" + std::to_string(end_time);
+        traffic += "}";
+        // EVE direction is relative to client/server roles, not a network boundary.
+        activity_ocsf = idsEnvelope(e, 4001, 6, "suricata", "flow",
+            "\"severity_id\":1,\"traffic\":" + traffic +
+            ",\"connection_info\":{\"protocol_name\":" + jsonQuote(e.protocol) +
+            ",\"direction_id\":0,\"uid\":" + jsonQuote(e.flow_id) + "}", doc.string("direction"));
     } else if (type != "http" && type != "alert") return false;
 
     if ((type == "http" || type == "alert") && http.kind == 'o') {
@@ -153,16 +183,17 @@ bool parseSuricataRecord(const std::string& line, const std::string& default_hos
             n.network_evidence = "http_host"; n.signal = SIG_AI_PROVIDER_USAGE;
             out.network.push_back(std::move(n));
         }
-        out.class_uid = 4002;
+        activity_class = 4002;
         int activity = e.http_method == "CONNECT" ? 1 : e.http_method == "DELETE" ? 2 : e.http_method == "GET" ? 3 :
             e.http_method == "HEAD" ? 4 : e.http_method == "OPTIONS" ? 5 : e.http_method == "POST" ? 6 :
-            e.http_method == "PUT" ? 7 : e.http_method == "TRACE" ? 8 : 99;
-        out.ocsf = idsEnvelope(e, 4002, activity, "suricata") + ",\"severity_id\":1,\"http_request\":{\"http_method\":" +
+            e.http_method == "PUT" ? 7 : e.http_method == "TRACE" ? 8 : e.http_method == "PATCH" ? 9 : 99;
+        activity_ocsf = idsEnvelope(e, 4002, activity, "suricata", "http",
+            "\"severity_id\":1,\"http_request\":{\"http_method\":" +
             jsonQuote(e.http_method) + ",\"url\":" + jsonQuote(e.url) + ",\"user_agent\":" + jsonQuote(e.user_agent) +
-            "},\"http_response\":{\"code\":" + std::to_string(e.status) + "}}";
+            "},\"http_response\":{\"code\":" + std::to_string(e.status) + "}");
         // HTTP content inspection is retained as an IDS-alert fallback only.
         // Ordinary EVE HTTP activity never replaces gateway inventory/tracing.
-        out.inspect_http = type == "alert";
+        out.inspect_http = alert_event;
         if (e.sni.empty()) e.sni = domainName(http.string("hostname"));
         if (out.inspect_http) {
             e.network_evidence = "ids_http";
@@ -193,15 +224,25 @@ bool parseSuricataRecord(const std::string& line, const std::string& default_hos
             h.request_original_size = e.request_body.size(); h.response_original_size = e.response_body.size();
         }
     }
-    if (type == "alert" && out.ocsf.empty()) {
+    if (alert_event) {
+        // An IDS alert is always a Detection Finding, even when EVE also
+        // carries tls/dns/http context for the same flow.
+        const long priority = idsNumber(alert, "severity");
+        const std::string action = alert.string("action");
+        // EVE alert.action is the rule action. The packet verdict can reflect other rules.
+        const int action_id = action == "blocked" ? 2 : action == "allowed" ? 3 : 0;
         out.class_uid = 2004;
-        long priority = idsNumber(alert, "severity");
-        out.ocsf = idsEnvelope(e, 2004, 1, "suricata") + ",\"severity_id\":" +
+        out.ocsf = idsEnvelope(e, 2004, 1, "suricata", "alert",
+            "\"action_id\":" + std::to_string(action_id) + ",\"severity_id\":" +
             std::to_string(priority == 1 ? 4 : priority == 2 ? 3 : priority == 3 ? 2 : 1) +
-            ",\"finding_info\":{\"title\":" + jsonQuote(e.rule) + ",\"uid\":" +
-            jsonQuote(idsChild(alert, "signature_id").text) + "}}";
+            ",\"finding_info\":{\"title\":" + jsonQuote(e.rule) +
+            ",\"uid\":" + jsonQuote(idsChild(alert, "signature_id").text) +
+            ",\"desc\":" + jsonQuote(alert.string("category")) + "}");
+    } else if (activity_class != 0) {
+        out.class_uid = activity_class;
+        out.ocsf = std::move(activity_ocsf);
     }
-    return out.class_uid != 0;
+    return !out.ocsf.empty();
 }
 
 bool Suricata::processLine(const std::string& line) {
@@ -210,6 +251,6 @@ bool Suricata::processLine(const std::string& line) {
     if (o.inspect_http && !isInternalCollectorDest(o.http.url, o.http.server_ip, o.http.server_port)) {
         if (LogProcessingEnabled()) http_pipeline.ProcessIdsHttp(o.http, o.event);
     }
-    if (LogProcessingEnabled() && !o.inspect_http) sk.sendOcsfToLogSinks(o.ocsf, o.class_uid, "indef", "suricata");
+    if (LogProcessingEnabled() && !o.ocsf.empty()) sk.sendOcsfToLogSinks(o.ocsf, o.class_uid, "indef", "suricata");
     return true;
 }

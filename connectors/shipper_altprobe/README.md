@@ -14,7 +14,7 @@ into a Redis list consumed by Altprobe (`SOURCES_<NAME>_REDIS`).
       "consumer_id": "42",
       "consumer_name": "claude-code-dev",
       "host_name": "lab-node",
-      "event_types": ["tls", "dns", "flow", "http"]
+      "event_types": ["tls", "dns", "flow", "http", "alert"]
     }
   }
 }
@@ -28,6 +28,48 @@ files and exits, which is useful in CI.
 or container name; `consumer_name` is the display `client_name`. `host_name` is an
 optional network label. `event_types` is an optional allow-list, for example
 Suricata EVE records.
+
+**`consumer_id` is mandatory and must be the Alertflex `agents.rec_id`.** The
+same numeric id is sent by the gateway/proxy in HTTP logs and is written to the
+OCSF `agent.id` expected by Altprobe. The shipper accepts it from the source
+`consumer_id` or from the record (`consumer_id`, `agent.id`, or
+`metadata.consumer_id`); if both are present they must match. Missing,
+non-numeric, leading-zero, out-of-range (`> Java long`) or conflicting ids are
+dropped, and the file offset advances so they are not retried. The shipper does
+not guess an agent from hostname or source IP, because that would merge
+different workloads into one correlation identity.
+
+A source-level `consumer_id` is valid only when that source is dedicated to one
+agent. A Suricata sensor or an OpenShell gateway normally serves several
+workloads; assigning one `consumer_id` to the whole source would falsely merge
+them. For OpenShell use an identity map:
+
+```json
+{
+  "identity_map": "consumer-map.json",
+  "sources": {
+    "openshell": {"path": "/var/log/openshell/ocsf.jsonl", "redis_key": "log_openshell"}
+  }
+}
+```
+
+```json
+{
+  "sandboxes": {
+    "00000000-0000-4000-8000-000000000042": "42",
+    "00000000-0000-4000-8000-000000000043": {"consumer_id": "43"}
+  }
+}
+```
+
+The shipper looks up `device.container.uid/name` (supervisor) and
+`unmapped.sandbox_id/sandbox_name` (gateway). Prefer sandbox UUIDs because
+names can be reused. All matching aliases must resolve
+to the same ID. A configured map with no usable entries drops every record.
+Records with no matching alias or with conflicting IDs are also dropped. The
+same numeric ID must be the authenticated Consumer ID in the corresponding
+gateway HTTP observation. See the
+[identity provisioning guide](../../labs/IDENTITY-PROVISIONING.md).
 
 Unit checks:
 
