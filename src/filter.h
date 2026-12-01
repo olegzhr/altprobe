@@ -47,7 +47,7 @@ public:
     Filter() {}
 
     virtual bool Open() {
-        if (!af_enable) source_status = false;
+        if (!alertflex_enable) source_status = false;
         return source_status;
     }
     virtual bool Go();

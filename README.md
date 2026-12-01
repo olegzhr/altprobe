@@ -98,8 +98,8 @@ flowchart LR
 | Capability | What Altprobe observes |
 |---|---|
 | AI gateway traffic | APISIX, Envoy/Agent Router, Kong, Traefik and Higress request/response metadata, HTTP activity, MCP profile |
-| MCP and A2A actions | Tool calls, agent-to-agent calls, credential and data-transfer patterns through API Guard |
-| LLM content | Captured request and response bodies assessed asynchronously via Ollama (Qwen3Guard) or NeMo Guardrails, with verdicts recorded as OCSF 6003 evidence |
+| MCP and A2A actions | Tool calls, agent-to-agent calls, credential and data-transfer patterns through the internal guard |
+| LLM content | Captured request and response bodies assessed asynchronously by the enabled Ollama and NeMo Guardrails providers, with verdicts recorded as OCSF 6003 evidence |
 | Model provider egress | Suricata with IDS rules flags direct connections to unknown LLM providers outside the AI Gateway — DNS, TLS SNI, HTTP host and flow evidence, including traffic that bypasses the gateway |
 | Agent sandbox | Native OCSF events for process activity, application lifecycle, authentication and policy outcomes, when emitted by the sandbox or workload |
 | Agent supply chain | Trivy CycloneDX results as OCSF 2002 vulnerability findings per image and asset |
@@ -148,7 +148,7 @@ receives inventory, incidents and triggered traces.
 |---|---|---|---|---|---|---|---|
 | APISIX, Kong, Traefik, Envoy, Higress | Gateway logs, file or Redis list (`proxy_log` / `proxy_redis`) | 4002 HTTP Activity | yes | yes | yes | incidents | `lab_apisix`, `lab_kong`, `lab_traefik`, `lab_envoy`, `lab_higress` |
 | Prebuilt WAF (ModSecurity + OWASP CRS) | CRS verdicts for proxied requests and responses | 2004 Detection Finding | yes | yes | yes | incidents | gateway labs |
-| API Guard (MCP/A2A semantics) | Parsed request metadata and bodies | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
+| Internal guard (MCP/A2A semantics) | Parsed request metadata and bodies | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
 | In-band correlator | HTTP, MCP and API events with application-layer detection signals | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
 | Suricata | EVE JSON, file or Redis (`suricata_log` / `suricata_redis`) | 4003 DNS, 4001 network/TLS/flows, 4002 HTTP, 2004 alerts | yes | yes | yes | incidents | `lab_suricata` |
 | OpenShell | Native supervisor OCSF-JSON, file or Redis | original OCSF classes (4001, 4002, 4007, 2004, 3002, …) | yes | yes | yes | — | `lab_openshell` native mode |
@@ -166,10 +166,10 @@ Alertflex-triggered traces.
 
 | Sink | Protocol | Configuration | Streams and delivery |
 |---|---|---|---|
-| OpenSearch | HTTP/HTTPS `_bulk`, daily `ocsf-1.8.0-<class>-*` indexes | `sinks.os_url`, `os_user`, `os_pwd`, `os_tls_*`, `os_types` | `OCSF`, `HTTP`, `OTEL`; traces use a durable spool |
+| OpenSearch | HTTP/HTTPS `_bulk`, daily `ocsf-1.8.0-<class>-*` indexes | `sinks.opensearch_url`, `opensearch_user`, `opensearch_pwd`, `opensearch_tls_*`, `opensearch_types` | `OCSF`, `HTTP`, `OTEL`; traces use a durable spool |
 | Splunk | HEC JSON, one event per object | `sinks.splunk_url`, `splunk_token`, `splunk_index`, `splunk_tls_*`, `splunk_types` | `OCSF`, `HTTP`, `OTEL` |
 | Graylog | GELF 1.1 over HTTP | `sinks.graylog_url`, `graylog_tls_*`, `graylog_types` | `OCSF`, `HTTP`, `OTEL`; raw record in `full_message`, `_ocsf_class_uid`, `_stream`, `_altprobe_source`, `_project_id`, `_pipeline` as fields |
-| Alertflex | REST API with collector key | `sinks.af_url`, `af_key`, `sinks.alertflex.*` | inventory and API counters, incidents, triggered traces |
+| Alertflex | REST API with collector key | `sinks.alertflex_url`, `alertflex_key`, `sinks.alertflex.*` | inventory and API counters, incidents, triggered traces |
 
 ## Alertflex: shadow AI, MCP drift and endpoint policy
 
@@ -179,10 +179,17 @@ with policy — consider [Alertflex](https://alertflex.org), the decision layer 
 consumes these events.
 Altprobe produces the evidence for these decisions: OCSF 1.8.0 records with
 consumer and asset identity, API Guard MCP/A2A findings, CRS findings, SBOM
-findings and traces. Set `sinks.af_url` and `af_key` to send inventory and API
+findings and traces. Set `sinks.alertflex_url` and `alertflex_key` to send inventory and API
 counters, and enable `sinks.alertflex.incident_enabled` to export HIGH/CRITICAL
 findings as Alertflex incidents. Everything else can stay in your SIEM — both
 paths work independently.
+
+MCP drift is evaluated twice: the catalogue change itself is reported when a
+list response differs from the Alertflex baseline, and a call to an object whose
+entry was created or changed within `correlator.mcp_drift_window_sec`
+(default 1800 seconds, `0` disables) adds `signals.mcp_drift_context`. The
+marker is published as `unmapped.mcp_drift_context` with the object and the age
+of the change.
 
 ## Detections
 
@@ -191,46 +198,52 @@ paths work independently.
 The Debian package ships an embedded ModSecurity engine and the OWASP Core Rule
 Set 4.29.0 rules under `/etc/altprobe/coreruleset`, so no separate WAF has to be
 installed. CRS is activated by creating `crs-setup.conf` from the bundled
-`crs-setup.conf.example` and pointing `altprobe.ruleset_path`
-(`ALTPROBE_RULESET_PATH`, default `/etc/altprobe/coreruleset`) at the ruleset;
-[`labs/common/altprobe/Dockerfile`](labs/common/altprobe/Dockerfile) does exactly
-that and adds the lab `secret_access.conf` rules. Without `crs-setup.conf` the
+`crs-setup.conf.example` and pointing `guardrails.modsec_ruleset`
+(`ALTPROBE_MODSEC_RULESET` in Docker mode) at `/etc/altprobe/coreruleset`.
+The lab image also adds the `secret_access.conf` rules. Without `crs-setup.conf` the
 collector starts with CRS disabled and logs the reason.
 
 Requests and responses are inspected in the collector process; verdicts are
 emitted as OCSF 2004 Detection Findings, and the CRS verdict takes priority over
 any other rule attribution.
 
-### API Guard
+### Internal guard
 
-API Guard is the semantic detector for API, MCP and A2A traffic. It keeps the
-curated baseline ruleset `api-guard-baseline-v2.5` (122 rules) in
-`etc/api_guard.yaml`; generic SQLi, XSS and path-traversal rules are
-intentionally left to CRS. Rules cover tool abuse, credential transfer, data
-exfiltration, MCP method misuse and agent-to-agent calls, and produce OCSF 6003
-evidence that feeds the correlator.
+The internal guard detects semantic threats in API, MCP and A2A traffic.
+`guardrails.int_guard` (`ALTPROBE_INT_GUARD`) points to
+`/etc/altprobe/int_guard.yaml`, shipped with `int-guard-baseline-v2.6`
+(122 rules). Rules cover tool abuse, credential transfer, data exfiltration,
+MCP method misuse and agent-to-agent calls, and produce OCSF 6003 evidence.
+CRS covers generic SQL injection, XSS and path traversal.
 
-### Guardrails
+### External guard
 
-`llm_guard` queues captured LLM request and response bodies for asynchronous
+`guardrails.ext_guard` queues captured request and response bodies for asynchronous
 inspection. The gateway continues handling traffic while the collector waits
-for a verdict. Configure either provider:
+for verdicts. Enable either or both providers:
 
-- `provider: ollama` with a Qwen3Guard GGUF model, formats `qwen3guard`, `json`
-  or `binary_verdict`;
-- `provider: nemo` against a NeMo Guardrails API server
+- `guardrails.ext_guard.ollama` (`EXT_GUARD_OLLAMA_*`) supports a Qwen3Guard GGUF
+  model and the formats `qwen3guard`, `json` and `binary_verdict`.
+- `guardrails.ext_guard.nemo` (`EXT_GUARD_NEMO_*`) uses a NeMo Guardrails API server
   (`/v1/chat/completions` with `guardrails.config_id`), where a `Safe` verdict
   requires a completed input rail reported by NeMo. Missing rail evidence or an
   incomplete answer produces `invalid_verdict`; an explicit block remains
   `Unsafe`.
 
-Verdicts are recorded as OCSF 6003 detection evidence alongside local API Guard
-findings.
+Each provider has its own queue and timeout. With both enabled, both receive
+the captured body within their configured limits and each publishes an OCSF
+6003 assessment. For each captured request or response the correlator keeps one
+scoring slot: the first unsafe result is scored, and a later verdict with a
+stronger classification (Jailbreak) replaces that evidence instead of adding a
+second observation for the same capture. A full queue drops jobs for that
+provider and logs saturation. The default `queue_size` is 128.
+Route the collector's outbound guard calls outside gateway telemetry capture.
 
-The inspection queue is bounded. Configure its capacity with
-`altprobe.llm_guard.queue_size` or `LLM_GUARD_QUEUE_SIZE` (128 by default).
-When the queue is full, Altprobe drops new inspection jobs and reports
-queue saturation in its log.
+PII policy runs in ctrlprobe. A NeMo block is reported with the category named
+by the rail that stopped the request; a rail that names no category leaves the
+verdict `Unsafe` without a classification claim. Altprobe drops PII categories
+returned by Ollama, and a PII-only assessment contributes zero to correlation.
+Ready-made Presidio verdicts from ctrlprobe can still be forwarded as findings.
 
 ## Screenshots
 
@@ -284,6 +297,7 @@ All labs have Docker Compose stacks under [`labs/`](labs/README.md).
 Every lab installs the published Altprobe release package through
 [`labs/common/altprobe/Dockerfile`](labs/common/altprobe/Dockerfile) and verifies it
 against the release `SHA256SUMS`.
+Use an artifact built from the same configuration schema as the lab Compose files.
 
 | Lab | Focus |
 |---|---|

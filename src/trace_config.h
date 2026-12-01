@@ -24,7 +24,7 @@ struct TraceConfig {
     int max_pending = 4096;
     uint64_t max_spool_bytes = 268435456;
     int timeout_ms = 5000;
-    bool os_ocsf = true, os_http = true, os_otel = true;
+    bool opensearch_ocsf = true, opensearch_http = true, opensearch_otel = true;
     HttpListenerConfig collector;
     int http_port = 4318, grpc_port = 4317; // 0 disables one transport
     std::string bearer_token;

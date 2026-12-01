@@ -42,7 +42,7 @@ Altprobe: `SOURCES_PROXY_REDIS=log_proxy`; native Go tests: `go test ./...`.
 
 Use the [Traefik lab](../../labs/lab_traefik/README.md) and the
 [integration catalog](../README.md). The Credentials map is telemetry attribution only; it does not enforce an API-key policy.
-Optional Ollama/NeMo inspection is configured on Altprobe through `LLM_GUARD_*`;
+Optional Ollama/NeMo inspection is configured on Altprobe through `EXT_GUARD_OLLAMA_*` and `EXT_GUARD_NEMO_*`;
 it consumes the captured request/response bodies and writes OCSF assessments.
 Capture limits remain significant: incomplete or oversized bodies must not be
 interpreted as a successful content check.

@@ -13,7 +13,7 @@
  *   permissions and limitations under the License.
  */
 
-#include "api_guard.h"
+#include "int_guard.h"
 #include "diagnostic.h"
 #include "bounded_json.h"
 
@@ -28,7 +28,7 @@
 #include <unordered_map>
 #include <yaml-cpp/yaml.h>
 
-ApiGuard apiGuard;
+IntGuard intGuard;
 
 namespace {
 constexpr size_t GUARD_MAX_INPUT = 262144;
@@ -424,7 +424,7 @@ Input prepare(const std::string& method, const std::string& url, const std::stri
     addField(in, "request.host", "request.host", in.host);
     if (url.size() > GUARD_MAX_INPUT || headers.size() > GUARD_MAX_INPUT) status(in, "limit_exceeded");
     std::string bounded_headers;
-    if (!apiGuardHeaderLines(headers.substr(0, GUARD_MAX_INPUT), bounded_headers))
+    if (!intGuardHeaderLines(headers.substr(0, GUARD_MAX_INPUT), bounded_headers))
         status(in, "malformed_protocol");
     for (size_t begin = 0; begin < bounded_headers.size(); ) {
         size_t end = bounded_headers.find('\n', begin);
@@ -683,7 +683,7 @@ std::string scalar(const YAML::Node& node, const std::string& name, size_t max) 
 }
 } // namespace
 
-bool apiGuardHeaderLines(const std::string& input, std::string& output) {
+bool intGuardHeaderLines(const std::string& input, std::string& output) {
     output.clear();
     if (input.size() > GUARD_MAX_INPUT) return false;
     auto first = input.find_first_not_of(" \t\r\n");
@@ -765,18 +765,18 @@ std::string canonicalJson(const Json& value) {
     return out;
 }
 
-ApiGuard::Ruleset ApiGuard::defaults() {
+IntGuard::Ruleset IntGuard::defaults() {
     Ruleset out;
     // Committed generated data keeps fallback and packaged YAML identical.
-#include "api_guard_rules.inc"
+#include "int_guard_rules.inc"
     return out;
 }
 
-ApiGuard::ApiGuard() : ruleset(std::make_shared<const Ruleset>(defaults())) {}
+IntGuard::IntGuard() : ruleset(std::make_shared<const Ruleset>(defaults())) {}
 
-bool ApiGuard::load(const std::string& path) {
+bool IntGuard::load(const std::string& path) {
     if (path.empty()) {
-        probeDiagnostic((char*)"[ApiGuard] no configured path; retaining active ruleset");
+        probeDiagnostic((char*)"[IntGuard] no configured path; retaining active ruleset");
         return true;
     }
     try {
@@ -851,17 +851,17 @@ bool ApiGuard::load(const std::string& path) {
         }
         // Readers keep their old snapshot until inspection completes.
         std::atomic_store(&ruleset, std::make_shared<const Ruleset>(std::move(candidate)));
-        std::string message = "[ApiGuard] activated ruleset " + std::atomic_load(&ruleset)->version;
+        std::string message = "[IntGuard] activated ruleset " + std::atomic_load(&ruleset)->version;
         probeDiagnostic((char*)message.c_str());
         return true;
     } catch (const std::exception& error) {
-        std::string message = "[ApiGuard] rejected configuration; retaining active ruleset: " + path + " error=" + error.what();
+        std::string message = "[IntGuard] rejected configuration; retaining active ruleset: " + path + " error=" + error.what();
         probeDiagnostic((char*)message.c_str());
         return false;
     }
 }
 
-SignalType ApiGuard::inspect(const std::string& method, const std::string& url,
+SignalType IntGuard::inspect(const std::string& method, const std::string& url,
     const std::string& headers, const std::string& body, const std::string& response,
     bool rest_only, GuardMatch* detail) const {
     auto snapshot = std::atomic_load(&ruleset);
@@ -1032,11 +1032,11 @@ SignalType ApiGuard::inspect(const std::string& method, const std::string& url,
     return finish(SIG_UNKNOWN);
 }
 
-SignalType ApiGuard::classifyHttpMcpSignal(const std::string& method, const std::string& url,
+SignalType IntGuard::classifyHttpMcpSignal(const std::string& method, const std::string& url,
     const std::string& headers, const std::string& body, const std::string& response, GuardMatch* detail) const {
     return inspect(method, url, headers, body, response, false, detail);
 }
-SignalType ApiGuard::classifyRestSignal(const std::string& method, const std::string& url,
+SignalType IntGuard::classifyRestSignal(const std::string& method, const std::string& url,
     const std::string& headers, const std::string& body, const std::string& response, GuardMatch* detail) const {
     return inspect(method, url, headers, body, response, true, detail);
 }

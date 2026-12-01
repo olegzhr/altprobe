@@ -40,7 +40,7 @@ static void operation(Event event, const std::string& expected) {
 
 int main() {
     CObject::run_mode = 2;
-    CObject::af_enable = CObject::os_enable = CObject::log_debug = false;
+    CObject::alertflex_enable = CObject::opensearch_enable = CObject::log_debug = false;
     CObject::incident_enabled = true;
     CObject::project_id = "operation-test";
     CObject::asset_name = "operation-asset";

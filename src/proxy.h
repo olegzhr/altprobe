@@ -44,6 +44,7 @@ public:
     string identity_name;
     string consumer_id;
     string consumer_name;
+    string presidio_action, presidio_entity, presidio_rule_id;
     bool agent_key_authenticated = false;
     string remote_user; // "-"
     uint64_t event_ts_ms = 0;
@@ -82,6 +83,7 @@ public:
         remote_addr.clear();
         remote_user.clear();
         authenticated_principal.clear(); authenticated_gateway.clear(); identity_name.clear(); consumer_id.clear(); consumer_name.clear(); agent_key_authenticated = false;
+        presidio_action.clear(); presidio_entity.clear(); presidio_rule_id.clear();
         time_local.clear();
         event_ts_ms = 0;
         request_original_size = response_original_size = 0;

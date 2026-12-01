@@ -95,6 +95,8 @@ def main() -> int:
     guard = unsafe["unmapped"]["llm_guard"]
     assert guard.get("status") == "checked", guard
     assert guard.get("categories") == ["Jailbreak"], guard
+    # The category is justified by the stopped rail, not assumed for any block.
+    assert "jailbreak" in (guard.get("rail") or ""), guard
     assert guard.get("refusal") == "Yes", guard
     assert guard.get("model") == "altprobe", guard
     operation = (unsafe.get("api") or {}).get("operation", "")

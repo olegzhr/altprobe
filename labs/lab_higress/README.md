@@ -41,7 +41,7 @@ Plain `down` preserves indexed data and spool volumes.
 
 This stack exercises WASM -> internal HTTP collector -> Redis and native gRPC OTLP. Altprobe performs asynchronous collection;
 request authorization remains a separate gateway/ctrlprobe concern.
-Optional Ollama/NeMo content inspection uses `LLM_GUARD_*` on the collector.
+Optional Ollama/NeMo content inspection uses `EXT_GUARD_OLLAMA_*` and `EXT_GUARD_NEMO_*` on the collector.
 
 For dedicated integrations use [NeMo](../lab_nemo/README.md),
 [Trivy SBOM](../lab_sbom/README.md), [Suricata](../lab_suricata/README.md) or

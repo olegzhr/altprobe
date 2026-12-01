@@ -38,7 +38,10 @@ sources:
 
 For file output, set `SOURCES_PROXY_LOG` to the plugin's `log_file_path` instead.
 `max_body_size` bounds captured bodies. Authorization, cookie and API-key
-headers are redacted.
+headers are redacted. The matching ctrlprobe auth adapter can attach a
+`presidio` decision to the server-side APISIX context. The logger forwards
+the action, entity type and rule ID and omits request and response bodies
+for those decisions.
 
 The log handler runs after the request and records its start time as
 `timestamp_ms` (Unix epoch milliseconds). `server_addr` and `server_port`
@@ -49,7 +52,7 @@ describe the listener. If a trusted authentication plugin sets
 
 Use the [APISIX lab](../../labs/lab_apisix/README.md) and the
 [integration catalog](../README.md). The NeMo lab also uses APISIX 3.18 as the observed path to the NeMo API server.
-Optional Ollama/NeMo inspection is configured on Altprobe through `LLM_GUARD_*`;
+Optional Ollama/NeMo inspection is configured on Altprobe through `EXT_GUARD_OLLAMA_*` and `EXT_GUARD_NEMO_*`;
 it consumes the captured request/response bodies and writes OCSF assessments.
 Capture limits remain significant: incomplete or oversized bodies must not be
 interpreted as a successful content check.

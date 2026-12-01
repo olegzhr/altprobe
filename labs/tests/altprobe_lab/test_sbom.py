@@ -9,13 +9,13 @@ class SbomFindings(unittest.TestCase):
 
     def test_vulnerability_findings_indexed(self):
         indexed = common.wait_for(
-            lambda: common.os_count(common.OSCF["vulnerability"]) > 0, timeout=90)
+            lambda: common.opensearch_count(common.OSCF["vulnerability"]) > 0, timeout=90)
         self.assertTrue(indexed, "no OCSF 2002 findings; is the SBOM scanner enabled?")
 
-        total = common.os_count(common.OSCF["vulnerability"])
+        total = common.opensearch_count(common.OSCF["vulnerability"])
         self.assertGreaterEqual(total, 3, "expected at least 3 CVE findings, got %s" % total)
 
-        result = common.os_search(common.OSCF["vulnerability"], {
+        result = common.opensearch_search(common.OSCF["vulnerability"], {
             "size": 50,
             "query": {"match_all": {}},
             "_source": ["vulnerability.uid", "severity"],

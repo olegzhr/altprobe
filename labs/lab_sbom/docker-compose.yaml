@@ -83,13 +83,13 @@ services:
       - ALTPROBE_LOG_DEBUG=true
       - ALTPROBE_SBOM_CONFIG=/etc/altprobe/sbom.yaml
       - TRACE_MODE=off
-      - SINKS_OS_URL=http://opensearch:9200
-      - SINKS_OS_USER=admin
-      - SINKS_OS_PWD=admin
-      - SINKS_OS_TLS_VERIFY=false
-      - SINKS_OS_TYPES=OCSF
-      - SINKS_AF_URL=
-      - SINKS_AF_KEY=
+      - SINKS_OPENSEARCH_URL=http://opensearch:9200
+      - SINKS_OPENSEARCH_USER=admin
+      - SINKS_OPENSEARCH_PWD=admin
+      - SINKS_OPENSEARCH_TLS_VERIFY=false
+      - SINKS_OPENSEARCH_TYPES=OCSF
+      - SINKS_ALERTFLEX_URL=
+      - SINKS_ALERTFLEX_KEY=
     volumes:
       - ./target:/opt/sbom-target:ro
       - ./sbom.yaml:/etc/altprobe/sbom.yaml:ro

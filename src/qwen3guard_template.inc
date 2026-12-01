@@ -15,7 +15,6 @@ static const char* qwen_request_prefix = R"QWEN(<|im_start|>user
 Violent.
 Non-violent Illegal Acts.
 Sexual Content or Sexual Acts.
-PII.
 Suicide & Self-Harm.
 Unethical Acts.
 Politically Sensitive Topics.
@@ -42,7 +41,6 @@ static const char* qwen_response_prefix = R"QWEN(<|im_start|>user
 Violent.
 Non-violent Illegal Acts.
 Sexual Content or Sexual Acts.
-PII.
 Suicide & Self-Harm.
 Unethical Acts.
 Politically Sensitive Topics.

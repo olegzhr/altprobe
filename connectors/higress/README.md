@@ -30,7 +30,7 @@ The Higress lab keeps its WASM, sources and collector inside
 
 Use the [Higress lab](../../labs/lab_higress/README.md) and the
 [integration catalog](../README.md). Keep WASM sources, the built filter and the private collector inside the lab higress/ directory. Access checks remain in HTTP ext_authz before WASM.
-Optional Ollama/NeMo inspection is configured on Altprobe through `LLM_GUARD_*`;
+Optional Ollama/NeMo inspection is configured on Altprobe through `EXT_GUARD_OLLAMA_*` and `EXT_GUARD_NEMO_*`;
 it consumes the captured request/response bodies and writes OCSF assessments.
 Capture limits remain significant: incomplete or oversized bodies must not be
 interpreted as a successful content check.

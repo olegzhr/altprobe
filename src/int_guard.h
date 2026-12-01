@@ -13,17 +13,17 @@
  *   permissions and limitations under the License.
  */
 
-#ifndef API_GUARD_H
-#define API_GUARD_H
+#ifndef INT_GUARD_H
+#define INT_GUARD_H
 
 #include <memory>
 #include <string>
 #include <vector>
 #include "detection.h"
 
-class ApiGuard {
+class IntGuard {
 public:
-    ApiGuard();
+    IntGuard();
     // Invalid configurations retain the previous immutable ruleset.
     bool load(const std::string& path);
     SignalType classifyHttpMcpSignal(const std::string& method, const std::string& url,
@@ -55,9 +55,9 @@ private:
         bool rest_only, GuardMatch* detail) const;
 };
 
-extern ApiGuard apiGuard;
+extern IntGuard intGuard;
 // Accept raw HTTP lines or the structured header representation used by
 // Proxy/Modsec. Does not recover redacted header values.
-bool apiGuardHeaderLines(const std::string& input, std::string& output);
+bool intGuardHeaderLines(const std::string& input, std::string& output);
 #endif
 

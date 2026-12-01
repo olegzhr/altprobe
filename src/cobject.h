@@ -33,8 +33,8 @@ public:
     static bool log_debug;
     static int run_mode;
     static bool waf_status;
-    inline static bool llm_guard_enabled = false;
-    static string api_guard_path;
+    inline static bool ext_guard_enabled = false;
+    static string int_guard_path;
     static string scoring_weights_path;
     static string ruleset_path;
     // Optional tenant/project identifier. When set, it is appended to the
@@ -50,13 +50,16 @@ public:
     static int alert_cooldown;   // Alert cooldown (seconds)
     static int entity_ttl;       // Entity TTL (seconds)
     static int cleanup_interval; // Cleanup interval (events)
+    // Seconds during which a call to an MCP object whose catalog entry was
+    // created or changed is weighted as drift context. 0 disables the signal.
+    inline static int mcp_drift_window_sec = 1800;
 
     // trace
     static bool trace_enabled;   // collect per-agent chains and match patterns
     
     // Asynchronous Alertflex incident delivery (sinks.alertflex)
     static bool incident_enabled;
-    static string incident_url; // defaults to sinks.af_url
+    static string incident_url; // defaults to sinks.alertflex_url
     static string incident_spool_dir;
     static int incident_timeout_ms;
     static int incident_max_pending;
@@ -64,19 +67,19 @@ public:
     
 
     // sinks
-    static string af_url;
+    static string alertflex_url;
     static string logs_rejected_dir;
-    static bool af_tls_verify;
-    static string af_tls_ca_file;
-    static string af_key;
-    static bool af_enable;
+    static bool alertflex_tls_verify;
+    static string alertflex_tls_ca_file;
+    static string alertflex_key;
+    static bool alertflex_enable;
         
-    static string os_url;
-    static bool os_tls_verify;
-    static string os_tls_ca_file;
-    static string os_user;
-    static string os_pwd;
-    static bool os_enable;
+    static string opensearch_url;
+    static bool opensearch_tls_verify;
+    static string opensearch_tls_ca_file;
+    static string opensearch_user;
+    static string opensearch_pwd;
+    static bool opensearch_enable;
 
     // Splunk HEC sink (OCSF findings and OTLP/JSON traces)
     static string splunk_url;
@@ -118,8 +121,8 @@ public:
     // consumer is active (sinks, correlator or trace). Every sensor must use
     // this predicate instead of its own combination of flags.
     static bool LogProcessingEnabled() {
-        return af_enable || os_enable || splunk_enable || graylog_enable ||
-               detection_enabled || trace_enabled || llm_guard_enabled;
+        return alertflex_enable || opensearch_enable || splunk_enable || graylog_enable ||
+               detection_enabled || trace_enabled || ext_guard_enabled;
     }
 
     int GetGosleepInterval() { return gosleep_interval; }

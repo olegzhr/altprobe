@@ -80,8 +80,8 @@ struct InventoryIntegrationTest { static bool fetch(Filter& f){return f.fetchInv
 int main(){
     CObject::run_mode=2;CObject::stopping=false;CObject::project_id="trace-test";CObject::asset_name="test-asset";CObject::host_name="test-host";
     auto base="/tmp/altprobe-trace-test-"+std::to_string(getpid());env("SINKS_TRACE_SPOOL_DIR",base);env("SINKS_TRACE_TIMEOUT_MS","500");
-    env("TRACE_MODE","internal");env("SINKS_OS_TYPES","OCSF,HTTP,OTEL");config();
-    Peer os,af,gl;CObject::os_url=os.url();CObject::af_url=af.url()+"/api/v1";CObject::af_key="token";CObject::os_user="user";CObject::os_pwd="password";CObject::af_enable=CObject::os_enable=true;
+    env("TRACE_MODE","internal");env("SINKS_OPENSEARCH_TYPES","OCSF,HTTP,OTEL");config();
+    Peer os,af,gl;CObject::opensearch_url=os.url();CObject::alertflex_url=af.url()+"/api/v1";CObject::alertflex_key="token";CObject::opensearch_user="user";CObject::opensearch_pwd="password";CObject::alertflex_enable=CObject::opensearch_enable=true;
     CObject::graylog_url=gl.url()+"/gelf";CObject::graylog_enable=true;
     {
         {std::lock_guard<std::mutex> lock(af.mutex);af.responseBody=R"({"asset":"test-asset","projectId":"trace-test","policyTargetVersion":1,"endpoints":[{"path":"/http-test","method":"POST","type":"REST","pipeline":"endpoint-anomaly","logBody":1,"blockStatus":"active"}],"patterns":[]})";}
@@ -109,11 +109,11 @@ int main(){
     assert(sink.sendOcsfToLogSinks("{}",4002,"endpoint-anomaly","proxy"));assert(os.last().target.find("?pipeline=endpoint-anomaly")!=std::string::npos);
     assert(sink.sendOcsfToLogSinks("{}",6003,"must-not-apply","correlator"));assert(os.last().target.find("pipeline=")==std::string::npos);
     assert(sink.sendOcsfToLogSinks("{}",4002,"indef","proxy"));assert(os.last().target.find("pipeline=")==std::string::npos);
-    env("SINKS_OS_TYPES","OCSF");config();auto before=os.count();assert(sink.sendOcsfToLogSinks("{}",4002,"p","proxy"));assert(os.count()==before);
-    env("SINKS_OS_TYPES","HTTP");config();assert(sink.sendOcsfToLogSinks("{}",6003,"p","correlator"));assert(os.count()==before);
-    env("SINKS_OS_TYPES","OTEL");config();
+    env("SINKS_OPENSEARCH_TYPES","OCSF");config();auto before=os.count();assert(sink.sendOcsfToLogSinks("{}",4002,"p","proxy"));assert(os.count()==before);
+    env("SINKS_OPENSEARCH_TYPES","HTTP");config();assert(sink.sendOcsfToLogSinks("{}",6003,"p","correlator"));assert(os.count()==before);
+    env("SINKS_OPENSEARCH_TYPES","OTEL");config();
     assert(sink.sendOcsfToLogSinks("{}",6003,"indef","openshell"));assert(os.count()==before);
-    env("SINKS_OS_TYPES","OCSF,HTTP,OTEL");config();
+    env("SINKS_OPENSEARCH_TYPES","OCSF,HTTP,OTEL");config();
     assert(sink.sendOcsfToLogSinks(R"({"metadata":{"project_id":"foreign","version":"1.8.0"}})",6003,"indef","openshell"));
     Json indexed;
     assert(parseBoundedJson(os.last().body, indexed));
@@ -169,9 +169,9 @@ int main(){
     // Persist before I/O; a new delivery object recovers exactly the same body.
     af.status=503;
     {TraceDelivery first;assert(first.Open());assert(first.alertflex(body));assert(files(base,"alertflex")==1);first.Close();}
-    before=os.count();auto af_before=af.count();
+    before=os.count();auto alertflex_before=af.count();
     {TraceDelivery recovered;assert(recovered.Open());assert(recovered.opensearch(body));std::thread worker([&]{recovered.Go();});
-        waitFor([&]{return af.count()>af_before&&os.count()>before;});assert(files(base,"alertflex")==1);assert(os.last().method=="PUT");assert(os.last().target.find("pipeline=")==std::string::npos);
+        waitFor([&]{return af.count()>alertflex_before&&os.count()>before;});assert(files(base,"alertflex")==1);assert(os.last().method=="PUT");assert(os.last().target.find("pipeline=")==std::string::npos);
         assert(af.last().body==body);af.status=201;waitFor([&]{return files(base,"alertflex")==0;});recovered.Close();worker.join();}
     // Permanent errors remain private for operator review rather than disappearing.
     af.status=401;
@@ -210,18 +210,18 @@ int main(){
     traceDelivery.Close();assert(traceDelivery.Open());assert(files(base,"incoming")==1);
     af.status=201;Trace traceWorker;TraceIntegrationTest::patterns(traceWorker);traceWorker.Go();
     assert(files(base,"incoming")==0);assert(files(base,"opensearch")>=1);assert(files(base,"alertflex")>=1);
-    auto os_files=files(base,"opensearch"),af_files=files(base,"alertflex");
+    auto opensearch_files=files(base,"opensearch"),alertflex_files=files(base,"alertflex");
     auto ordinary=sample();auto* span=ordinary.mutable_resource_spans(0)->mutable_scope_spans(0)->mutable_spans(0);
     span->set_span_id(std::string(8,'n'));span->clear_attributes();span->set_name("ordinary unmatched operation");
     assert(traceDelivery.incoming(otlpJson(ordinary)));traceWorker.Go();
-    assert(files(base,"opensearch")==os_files+1);assert(files(base,"alertflex")==af_files);
+    assert(files(base,"opensearch")==opensearch_files+1);assert(files(base,"alertflex")==alertflex_files);
     auto events=externalTraceEvents(request);TracePattern p;p.id="external-trigger";auto triggered=externalTriggeredTrace(events,p,"agent-external",events[0].ts);
     assert(decodeOtlp(triggered,true,decoded,error));assert(decoded.resource_spans(0).scope_spans(0).spans(0).span_id()==std::string(8,'s'));
     traceWorker.Close();traceDelivery.Close();
     env("TRACE_MODE","internal");config();assert(CObject::trace_enabled);assert(traceDelivery.Open());
     Trace internal;TraceEvent observed;observed.ts=events[0].ts;observed.agent_key="internal-agent";observed.request_id="http-unmatched";observed.track="HTTP";observed.url="/ordinary";
-    assert(enqueueTraceEvent(q_proxy_trace,observed,"test"));os_files=files(base,"opensearch");internal.Go();
-    assert(files(base,"opensearch")==os_files+1);assert(files(base,"alertflex")==af_files);internal.Close();traceDelivery.Close();
+    assert(enqueueTraceEvent(q_proxy_trace,observed,"test"));opensearch_files=files(base,"opensearch");internal.Go();
+    assert(files(base,"opensearch")==opensearch_files+1);assert(files(base,"alertflex")==alertflex_files);internal.Close();traceDelivery.Close();
     env("TRACE_MODE","off");config();assert(!CObject::trace_enabled);Trace off;assert(!off.Open());
     std::string yaml_error;auto yaml=std::filesystem::path(__FILE__).parent_path().parent_path()/"etc/altprobe.yaml";assert(loadTraceConfig(1,yaml_error,yaml.string()));assert(traceConfig().mode=="internal");
     env("TRACE_MODE","invalid");assert(!loadTraceConfig(2,error));env("TRACE_MODE","internal");

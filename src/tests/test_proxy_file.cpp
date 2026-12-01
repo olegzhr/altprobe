@@ -23,9 +23,9 @@
 
 int main() {
     CObject::host_name = "probe";
-    CObject::af_url = "http://collector.internal:8080/api/v1";
-    CObject::os_url = "";
-    CObject::waf_status = CObject::llm_guard_enabled = false;
+    CObject::alertflex_url = "http://collector.internal:8080/api/v1";
+    CObject::opensearch_url = "";
+    CObject::waf_status = CObject::ext_guard_enabled = false;
     Proxy proxy("proxy", "PROXY");
     for (const std::string host : {"application", "collector.internal:8080"}) {
         proxy.ClearRecords(); proxy.file_record.clear();
@@ -58,7 +58,7 @@ int main() {
     int result = proxy.ReadFile(); if (!result) result = proxy.ReadFile();
     assert(result == 1 && proxy.file_record == "{}\n");
     std::fclose(proxy.fp); proxy.fp = nullptr;
-    CObject::af_enable=true; CObject::os_enable=false;
+    CObject::alertflex_enable=true; CObject::opensearch_enable=false;
     CObject::detection_enabled=false; CObject::trace_enabled=false;
     for (const auto& gateway : {"apisix", "envoy", "kong", "traefik", "higress"}) {
         proxy.ClearRecords(); proxy.ResetStream();

@@ -756,7 +756,7 @@ void Trace::pruneEmitState(long ts) {
 }
 
 bool Trace::checkChains(const TraceEvent& te) {
-    if (patterns_.empty() || !af_enable) return true;
+    if (patterns_.empty() || !alertflex_enable) return true;
     bool durable = true;
 
     // The selected mode feeds local observations or normalized external spans.

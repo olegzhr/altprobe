@@ -31,6 +31,21 @@ static std::string lowerCopy(const std::string& value) {
     });
     return out;
 }
+// Alertflex publishes MCP catalog timestamps as epoch milliseconds. A string,
+// a negative value or a fraction is a contract violation, not a zero: a wrong
+// type must not silently disable drift-context scoring.
+static int64_t timestampMs(const Json& object, const std::string& field) {
+    auto value = object.get(field);
+    if (!value || value->kind == 'n') return 0;
+    if (value->kind != 'd' || value->text.empty())
+        throw std::runtime_error("invalid MCP " + field);
+    int64_t ms = 0;
+    const char* end = value->text.data() + value->text.size();
+    auto parsed = std::from_chars(value->text.data(), end, ms);
+    if (parsed.ec != std::errc{} || parsed.ptr != end || ms < 0)
+        throw std::runtime_error("invalid MCP " + field);
+    return ms;
+}
 static void normalizeTracePattern(TracePattern& pat) {
     if (pat.track.empty())
         pat.track = "*";
@@ -62,6 +77,11 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
                     auto value = entry.second.get(field);
                     if (value && value->kind != 's')
                         throw std::runtime_error("invalid " + key + " " + field);
+                }
+                for (const auto& field : {"createdAt", "lastChanged"}) {
+                    auto value = entry.second.get(field);
+                    if (value && value->kind != 'd' && value->kind != 'n')
+                        throw std::runtime_error("invalid " + key + " " + field + " (epoch milliseconds required)");
                 }
             }
         };
@@ -346,7 +366,6 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
                 ep.path = ep_json.get<std::string>("path", "");
                 ep.method = ep_json.get<std::string>("method", "");
                 ep.type = ep_json.get<std::string>("type", "");
-                ep.piiMode = ep_json.get<std::string>("piiMode", "none");
                 ep.attachmentsAllowed = ep_json.get<bool>("attachmentsAllowed", true);
                 ep.pipeline = ep_json.get<std::string>("pipeline", "indef");
                 ep.logbody = ep_json.get<int>("logBody", 0);
@@ -357,9 +376,7 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
                     throw std::runtime_error("invalid endpoints");
                 const auto& typed_endpoint = typed_endpoints->children[new_inventory.endpoints.size()].second;
                 if (typed_endpoint.kind != 'o') throw std::runtime_error("invalid endpoint object");
-                auto pii = typed_endpoint.get("piiMode"), attachments = typed_endpoint.get("attachmentsAllowed");
-                if (pii && (pii->kind != 's' || (pii->text != "none" && pii->text != "block" && pii->text != "redact")))
-                    throw std::runtime_error("invalid endpoint piiMode");
+                auto attachments = typed_endpoint.get("attachmentsAllowed");
                 if (attachments && attachments->kind != 'b') throw std::runtime_error("invalid endpoint attachmentsAllowed");
                 for (const auto& field : {"path", "method", "type"}) {
                     auto value = typed_endpoint.get(field);
@@ -386,12 +403,12 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
                 tool.name = tool_json.get<std::string>("name", "");
                 tool.description = tool_json.get<std::string>("description", "");
                 tool.endpointPath = tool_json.get<std::string>("endpointPath", "");
-                tool.createdAt = tool_json.get<std::string>("createdAt", "");
-                tool.lastChanged = tool_json.get<std::string>("lastChanged", "");
                 auto typed_tools = typed_inventory.get("mcp_tools");
                 if (typed_tools && typed_tools->kind == 'a' &&
                     new_inventory.mcp_tools.size() < typed_tools->children.size()) {
                     const auto& typed_tool = typed_tools->children[new_inventory.mcp_tools.size()].second;
+                    tool.createdAtMs = timestampMs(typed_tool, "createdAt");
+                    tool.lastChangedMs = timestampMs(typed_tool, "lastChanged");
                     tool.hasDescription = typed_tool.get("description") != nullptr;
                     auto schema = typed_tool.get("inputSchema");
                     if (schema) {
@@ -437,12 +454,12 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
                 resource.description = resource_json.get<std::string>("description", "");
                 resource.mimeType = resource_json.get<std::string>("mimeType", "");
                 resource.endpointPath = resource_json.get<std::string>("endpointPath", "");
-                resource.createdAt = resource_json.get<std::string>("createdAt", "");
-                resource.lastChanged = resource_json.get<std::string>("lastChanged", "");
                 auto typed_resources = typed_inventory.get("mcp_resources");
                 if (typed_resources && typed_resources->kind == 'a' &&
                     new_inventory.mcp_resources.size() < typed_resources->children.size()) {
                     const auto& typed_resource = typed_resources->children[new_inventory.mcp_resources.size()].second;
+                    resource.createdAtMs = timestampMs(typed_resource, "createdAt");
+                    resource.lastChangedMs = timestampMs(typed_resource, "lastChanged");
                     resource.hasName = typed_resource.get("name") != nullptr;
                     resource.hasDescription = typed_resource.get("description") != nullptr;
                     resource.hasMimeType = typed_resource.get("mimeType") != nullptr;
@@ -461,12 +478,12 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
                 prompt.description = prompt_json.get<std::string>("description", "");
                 prompt.template_str = prompt_json.get<std::string>("template", "");
                 prompt.endpointPath = prompt_json.get<std::string>("endpointPath", "");
-                prompt.createdAt = prompt_json.get<std::string>("createdAt", "");
-                prompt.lastChanged = prompt_json.get<std::string>("lastChanged", "");
                 auto typed_prompts = typed_inventory.get("mcp_prompts");
                 if (typed_prompts && typed_prompts->kind == 'a' &&
                     new_inventory.mcp_prompts.size() < typed_prompts->children.size()) {
                     const auto& typed_prompt = typed_prompts->children[new_inventory.mcp_prompts.size()].second;
+                    prompt.createdAtMs = timestampMs(typed_prompt, "createdAt");
+                    prompt.lastChangedMs = timestampMs(typed_prompt, "lastChanged");
                     prompt.hasDescription = typed_prompt.get("description") != nullptr;
                     prompt.hasTemplate = typed_prompt.get("template") != nullptr;
                     auto arguments = typed_prompt.get("arguments");

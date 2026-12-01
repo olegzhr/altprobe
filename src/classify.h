@@ -19,7 +19,7 @@
 #include <string>
 #include "detection.h"
 
-void loadApiGuardPatterns(const std::string& path);
+void loadIntGuardRules(const std::string& path);
 
 SignalType classifyHttpMcpSignal(
     const std::string& method,

@@ -9,7 +9,7 @@ models:
 rails:
   input:
     flows:
-      - nemo check input
+      - jailbreak check input
   output:
     flows: []
   dialog:

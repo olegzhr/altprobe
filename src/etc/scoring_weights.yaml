@@ -85,6 +85,9 @@ signals:
   endpoint_drift: 0.18
   unknown_tool: 0.24
   unknown_object: 0.20
+  # A call to an MCP object whose catalog entry was created or changed inside
+  # correlator.mcp_drift_window_sec. Context evidence, not proof of an attack.
+  mcp_drift_context: 0.15
   sampling_request: 0.16
   elicitation_request: 0.18
 

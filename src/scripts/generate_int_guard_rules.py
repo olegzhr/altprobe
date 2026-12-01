@@ -57,7 +57,7 @@ def validate(data):
     if type(data.get("schema_version")) is not int or data["schema_version"] != 2:
         raise ValueError("schema_version must be 2")
     scalar(data.get("ruleset_version"), 64)
-    source = (ROOT / "api_guard.cpp").read_text(encoding="utf-8")
+    source = (ROOT / "int_guard.cpp").read_text(encoding="utf-8")
     section = source.split("const std::unordered_map<std::string, SignalType>& signalKeys()", 1)[1]
     section = section.split("bool isContext(", 1)[0]
     signals = dict(re.findall(r'\{"([a-z_]+)",\s*(SIG_[A-Z_]+)\}', section))
@@ -96,8 +96,8 @@ def validate(data):
 def generate(data, signals):
     q = lambda value: json.dumps(value, ensure_ascii=False)
     strings = lambda values: "{" + ", ".join(q(v) for v in values) + "}"
-    lines = ["// Generated from etc/api_guard.yaml; do not edit manually.",
-             "// Regenerate with scripts/generate_api_guard_rules.py.",
+    lines = ["// Generated from etc/int_guard.yaml; do not edit manually.",
+             "// Regenerate with scripts/generate_int_guard_rules.py.",
              "out.version = " + q(data["ruleset_version"]) + ";", "out.rules = {"]
     for rule in data["rules"]:
         groups = "{" + ", ".join("{" + ", ".join("norm(" + q(t) + ")" for t in g) + "}"
@@ -112,16 +112,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
-    path = ROOT / "etc" / "api_guard.yaml"
+    path = ROOT / "etc" / "int_guard.yaml"
     source = path.read_bytes()
     if len(source) > 262144:
         raise ValueError("YAML exceeds size limit")
     data = yaml.load(source.decode("utf-8"), Loader=UniqueLoader)
     generated = generate(data, validate(data))
-    target = ROOT / "api_guard_rules.inc"
+    target = ROOT / "int_guard_rules.inc"
     if args.check:
         if not target.is_file() or target.read_text(encoding="utf-8") != generated:
-            raise ValueError("api_guard_rules.inc is stale; run generator without --check")
+            raise ValueError("int_guard_rules.inc is stale; run generator without --check")
     else:
         target.write_text(generated, encoding="utf-8", newline="\n")
     print(f'{data["ruleset_version"]}: {len(data["rules"])} validated rules; fallback synchronized')

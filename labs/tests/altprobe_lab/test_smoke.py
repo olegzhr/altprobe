@@ -50,6 +50,6 @@ class OpenSearchSmoke(unittest.TestCase):
         common.post_json(common.LAB_BASE + "/ai-gateway/v1/chat/completions",
                          {"model": "demo-model", "messages": [{"role": "user", "content": "hello"}]})
         indexed = common.wait_for(
-            lambda: common.os_count(common.OSCF["http"]) > 0 or common.os_count(common.OSCF["api"]) > 0,
+            lambda: common.opensearch_count(common.OSCF["http"]) > 0 or common.opensearch_count(common.OSCF["api"]) > 0,
             timeout=30)
         self.assertTrue(indexed, "no OCSF HTTP/API documents reached OpenSearch")

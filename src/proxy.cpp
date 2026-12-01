@@ -26,7 +26,7 @@
 #include "gateway_identity.h"
 #include "logs.h"
 #include "bounded_json.h"
-#include "llm_guard.h"
+#include "ext_guard.h"
 #include "http_io.h"
 
 boost::lockfree::spsc_queue<Http> q_modsec_proxy{LOGS_QUEUE_SIZE};
@@ -364,6 +364,18 @@ int Proxy::ParsJson (int output_type) {
         ctx.mcp_method = pt.get<string>("mcp_method", "");
         ctx.consumer_id = pt.get<string>("consumer_id", "");
         ctx.consumer_name = pt.get<string>("consumer_name", "");
+        if (gateway_type == "apisix") {
+            ctx.presidio_action = pt.get<string>("presidio.action", "");
+            ctx.presidio_entity = pt.get<string>("presidio.entity", "");
+            ctx.presidio_rule_id = pt.get<string>("presidio.rule_id", "");
+            // Strip bodies on ingress as well as in the gateway logger.
+            if (!ctx.presidio_action.empty()) {
+                ctx.request_body.clear();
+                ctx.response_body.clear();
+                raw_request_body.clear();
+                raw_response_body.clear();
+            }
+        }
 
         // The gateway supplies only the authenticated consumer; all client
         // identity headers are ignored. Without a consumer the source IP is
@@ -529,7 +541,7 @@ int Proxy::ParsJson (int output_type) {
             ctx.http.identity_namespace = identity.identity_namespace;
             ctx.http.authenticated_principal = identity.authenticated_principal;
             ctx.http.authenticated_gateway = identity.authenticated_gateway;
-            if (llm_guard_enabled) llmGuard.Submit(ctx.http, "proxy");
+            if (ext_guard_enabled) submitExtGuard(ctx.http, "proxy");
         }
         if (waf_status && !q_modsec_proxy.push(ctx.http))
             SysLog((char*)"[Proxy] ModSecurity queue is full; HTTP event was dropped");
@@ -780,7 +792,7 @@ void Proxy::CreateLogRecord() {
         
         // A2A task changes are too noisy for alertflex-ctrl ingestion for now.
         // Local OpenSearch sink below still receives the event.
-        if (req_type != TYPE_UNKNOWN && af_enable && !suppress_alertflex_task) {
+        if (req_type != TYPE_UNKNOWN && alertflex_enable && !suppress_alertflex_task) {
             ApiCounterEvent api_counter;
             api_counter.path = inventory.endpointPathForRequest(ctx.http, req_type);
             api_counter.method = inventory.endpointMethodForRequest(ctx.http, req_type);
@@ -828,7 +840,7 @@ void Proxy::CreateLogRecord() {
         } else sk.sendOcsfToLogSinks(json_light, 4002, "indef", sensor_name);
         
         if (detection_enabled) {
-            if (e.signal != SIG_UNKNOWN)
+            if (e.signal != SIG_UNKNOWN || !e.presidio_action.empty())
                 enqueueCorrelatorEvent(sensor_source == 2 ? q_suricata_correlator : q_proxy_correlator, e, sensor_name.c_str());
         }
         
@@ -937,6 +949,22 @@ Event Proxy::buildEventFromProxy(const ProxyRecord& ctx) {
     e.session_id = isMeaningfulIdentity(ctx.mcp_session_id)
         ? normalizeIdentity(ctx.mcp_session_id) : "";
     e.operation_id = ctx.request_id;
+    const auto digits = [](const std::string& value) {
+        return !value.empty() && value.size() <= 19 && value[0] != '0' &&
+            value.find_first_not_of("0123456789") == std::string::npos &&
+            (value.size() != 19 || value <= "9223372036854775807");
+    };
+    if (ctx.agent_key_authenticated && digits(ctx.consumer_id) && digits(ctx.presidio_rule_id) &&
+        !ctx.request_id.empty() && ctx.request_id != "-" && ctx.request_id.size() <= 255 &&
+        !ctx.gateway_origin_id.empty() && ctx.gateway_origin_id.size() <= 255 &&
+        !ctx.presidio_entity.empty() && ctx.presidio_entity.size() <= 64 &&
+        ctx.presidio_entity.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string::npos &&
+        ((ctx.presidio_action == "block" && ctx.status == 403) || ctx.presidio_action == "redact")) {
+        e.presidio_action = ctx.presidio_action;
+        e.presidio_entity = ctx.presidio_entity;
+        e.presidio_rule_id = ctx.presidio_rule_id;
+        e.presidio_gateway_origin = ctx.gateway_origin_id;
+    }
     e.operation_status = ctx.status >= 400 ? 2 : (ctx.status > 0 ? 1 : 0);
     e.request_missing = ctx.request_missing;
     e.response_missing = ctx.response_missing;
@@ -1011,7 +1039,7 @@ void Proxy::ProcessIdsHttp(const Http& http, const Event& context) {
     ctx.request_truncated = http.request_truncated; ctx.response_truncated = http.response_truncated;
     ctx.request_original_size = http.request_original_size; ctx.response_original_size = http.response_original_size;
     ctx.http.request_id = ctx.request_id;
-    if (llm_guard_enabled) llmGuard.Submit(ctx.http, sensor_name);
+    if (ext_guard_enabled) submitExtGuard(ctx.http, sensor_name);
     if (waf_status && !q_modsec_suricata.push(ctx.http)) SysLog((char*)"[Suricata] ModSecurity queue full");
     CreateLogRecord();
 }

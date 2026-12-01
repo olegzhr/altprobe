@@ -28,7 +28,7 @@
 #include "classify.h"
 #include "scanner.h"
 #include "trace.h"
-#include "llm_guard.h"
+#include "ext_guard.h"
 #include "trace_delivery.h"
 #include "otlp_receiver.h"
 #include "openshell.h"
@@ -82,9 +82,10 @@ DEFINE_THREAD(filter,       filter)
 DEFINE_THREAD(logs, logs)
 DEFINE_THREAD(scanner, scanner)
 DEFINE_THREAD(trace, trace)
-static pthread_t th_llm_guard;
-static int f_llm_guard = 0;
-DEFINE_THREAD(llm_guard, llmGuard)
+static pthread_t th_ollama_guard, th_nemo_guard;
+static int f_ollama_guard = 0, f_nemo_guard = 0;
+DEFINE_THREAD(ollama_guard, ollamaGuard)
+DEFINE_THREAD(nemo_guard, nemoGuard)
 static pthread_t th_trace_delivery, th_otlp_receiver;
 static int f_trace_delivery = 0, f_otlp_receiver = 0;
 DEFINE_THREAD(trace_delivery, traceDelivery)
@@ -119,8 +120,9 @@ static bool LoadConfig(int run_mode) {
     if (!trace.GetConfig(run_mode)) return false;
 
 
-    loadApiGuardPatterns(CObject::api_guard_path);
-    if (!llmGuard.GetConfig(run_mode)) return false;
+    loadIntGuardRules(CObject::int_guard_path);
+    if (!ollamaGuard.GetConfig(run_mode) || !nemoGuard.GetConfig(run_mode)) return false;
+    CObject::ext_guard_enabled = ollamaGuard.Enabled() || nemoGuard.Enabled();
     
     return true;
 }
@@ -130,7 +132,7 @@ static bool LoadConfig(int run_mode) {
  * ================================================================ */
 
 static bool InitThreads() {
-    if (CObject::af_enable || CObject::os_enable || CObject::splunk_enable ||
+    if (CObject::alertflex_enable || CObject::opensearch_enable || CObject::splunk_enable ||
             CObject::graylog_enable || traceConfig().mode == "external") {
         if (!traceDelivery.Open()) return false;
         if (pthread_create(&th_trace_delivery, NULL, thread_trace_delivery, NULL)) return false;
@@ -141,10 +143,13 @@ static bool InitThreads() {
         if (pthread_create(&th_otlp_receiver, NULL, thread_otlp_receiver, NULL)) return false;
         f_otlp_receiver = 1;
     }
-    if (CObject::llm_guard_enabled) {
-        if (!llmGuard.Open()) return false;
-        if (pthread_create(&th_llm_guard, NULL, thread_llm_guard, NULL)) { llmGuard.Close(); return false; }
-        f_llm_guard = 1;
+    if (ollamaGuard.Enabled()) {
+        if (!ollamaGuard.Open() || pthread_create(&th_ollama_guard, NULL, thread_ollama_guard, NULL)) return false;
+        f_ollama_guard = 1;
+    }
+    if (nemoGuard.Enabled()) {
+        if (!nemoGuard.Open() || pthread_create(&th_nemo_guard, NULL, thread_nemo_guard, NULL)) return false;
+        f_nemo_guard = 1;
     }
     if (suricata.GetStatus()) {
         if (!suricata.Open() || pthread_create(&th_suricata, NULL, thread_suricata, NULL)) return false;
@@ -211,7 +216,8 @@ static void KillThreads(void) {
     // Cancel shared bounded HTTP clients before waiting for any worker.
     CObject::stopping = true;
     otlp_receiver.Close();
-    llmGuard.Close();
+    ollamaGuard.Close();
+    nemoGuard.Close();
     suricata.Close();
     openshell.Close();
     proxy.Close();
@@ -223,7 +229,8 @@ static void KillThreads(void) {
     scanner.Close();
     trace.Close();
 
-    stop_thread(th_llm_guard, f_llm_guard, "llm-guard");
+    stop_thread(th_ollama_guard, f_ollama_guard, "ollama-guard");
+    stop_thread(th_nemo_guard, f_nemo_guard, "nemo-guard");
     stop_thread(th_logs,        f_logs,          "logs");
     stop_thread(th_filter,      f_filter,        "filter");
     stop_thread(th_scanner,     f_scanner,       "scanner");

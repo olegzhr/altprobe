@@ -21,6 +21,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         --version "$ALTPROBE_VERSION" --base-url "$ALTPROBE_RELEASE_BASE_URL" \
         --download-dir /tmp/altprobe-release --expected-sha256 "$ALTPROBE_PACKAGE_SHA256" \
     && apt-get install -y --no-install-recommends "/tmp/altprobe-release/altprobe_${ALTPROBE_VERSION}_amd64.deb" \
+    && (grep -q '^guardrails:' /etc/altprobe/altprobe.yaml && test -f /etc/altprobe/int_guard.yaml \
+        || { echo "Altprobe package is missing the guardrails configuration." >&2; exit 1; }) \
     && ldconfig \
     && ldd /usr/local/bin/altprobe > /tmp/altprobe-ldd.txt \
     && ! grep -q 'not found' /tmp/altprobe-ldd.txt \

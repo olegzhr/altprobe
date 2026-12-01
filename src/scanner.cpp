@@ -175,7 +175,7 @@ bool Scanner::GetConfig(int mode) {
 
 bool Scanner::Open() {
 
-    if (!af_enable && !os_enable && !splunk_enable && !graylog_enable) {
+    if (!alertflex_enable && !opensearch_enable && !splunk_enable && !graylog_enable) {
         source_status = false;
     }
 
@@ -286,10 +286,10 @@ bool Scanner::runScan(const SbomScanItem& item) {
         // pushed to Alertflex, which extracts both components and findings.
         reportVulnerabilityFindings(item.service_name, sbom_json);
 
-        if (af_enable)
+        if (alertflex_enable)
             return pushSbomToAF(item.service_name, sbom_json);
 
-        return os_enable;
+        return opensearch_enable;
 
     } catch (const std::exception& e) {
         msg = "[Scanner] scan exception: ";
@@ -301,20 +301,20 @@ bool Scanner::runScan(const SbomScanItem& item) {
 
 bool Scanner::pushSbomToAF(const std::string& service_name, const std::string& sbom_json) {
 
-    if (!af_enable || af_url.empty() || af_key.empty()) {
+    if (!alertflex_enable || alertflex_url.empty() || alertflex_key.empty()) {
         SysLog("[Scanner] Alertflex not configured");
         return false;
     }
 
     try {
-        bool is_https = (af_url.find("https://") == 0);
-        bool is_http = (af_url.find("http://") == 0);
+        bool is_https = (alertflex_url.find("https://") == 0);
+        bool is_http = (alertflex_url.find("http://") == 0);
         if (!is_https && !is_http) {
             SysLog("[Scanner] Alertflex URL must start with http:// or https://");
             return false;
         }
 
-        std::string url = af_url.substr(is_https ? 8 : 7);
+        std::string url = alertflex_url.substr(is_https ? 8 : 7);
 
         size_t slash = url.find('/');
         std::string host_part = (slash != std::string::npos) ? url.substr(0, slash) : url;
@@ -346,7 +346,7 @@ bool Scanner::pushSbomToAF(const std::string& service_name, const std::string& s
             "\"sbom\":" + sbom_json +
             "}";
 
-        std::string auth = "Bearer " + af_key;
+        std::string auth = "Bearer " + alertflex_key;
 
         return sk.sendHttpRequest(
             is_https,
@@ -357,7 +357,7 @@ bool Scanner::pushSbomToAF(const std::string& service_name, const std::string& s
             json,
             auth,
             {},
-            "application/json", af_tls_verify, af_tls_ca_file
+            "application/json", alertflex_tls_verify, alertflex_tls_ca_file
         );
 
     } catch (const std::exception& e) {
@@ -407,7 +407,7 @@ static std::string ptreeSafeString(const bpt::ptree& node, const char* key) {
 
 void Scanner::reportVulnerabilityFindings(const std::string& service_name, const std::string& sbom_json) {
 
-    if (!os_enable) return;
+    if (!opensearch_enable) return;
 
     try {
         std::stringstream ss(sbom_json);

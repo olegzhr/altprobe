@@ -16,6 +16,7 @@
 #include "detection.h"
 #include "correlator.h"
 #include "proxy.h"
+#include "helpers.h"
 #include <cassert>
 #include <iostream>
 #include <thread>
@@ -64,6 +65,55 @@ int main() {
         Correlator c; assert(c.Open()==inbound);
     }
     CorrelatorIntegrationTest::idleCleanup();
+    // One scoring slot per captured direction: a second verdict for the same
+    // capture is folded into the stored observation, the stronger one wins, and
+    // the order the providers finish in does not matter.
+    {
+        Event weak = event(1000, SIG_ANOMALY);
+        weak.operation_id = "cap-1"; weak.ext_guard.field = "request.body";
+        weak.ext_guard.status = "checked"; weak.guard.rule_id = "llm.unsafe";
+        Event strong = weak; strong.signal = SIG_PROMPT_INJECTION;
+        FeatureWindow ascending; ascending.add(weak, 1000, 90000); ascending.add(strong, 1000, 90000);
+        assert(ascending.size() == 1 && ascending.features.prompt_injection_count == 1);
+        assert(ascending.features.anomaly_count == 0);
+        FeatureWindow descending; descending.add(strong, 1000, 90000); descending.add(weak, 1000, 90000);
+        assert(descending.size() == 1 && descending.features.prompt_injection_count == 1);
+        assert(descending.features.anomaly_count == 0);
+        // The other inspected direction is a different capture and stays separate.
+        Event response = strong; response.ext_guard.field = "response.body";
+        FeatureWindow directions; directions.add(weak, 1000, 90000); directions.add(response, 1000, 90000);
+        assert(directions.size() == 2);
+        // Events without a provider verdict are never merged by operation id.
+        Event rest = event(1000, SIG_REST_API_CALL); rest.operation_id = "cap-2";
+        FeatureWindow plain; plain.add(rest, 1000, 90000); plain.add(rest, 1000, 90000);
+        assert(plain.size() == 2);
+        // A capture that already left the window cannot be upgraded.
+        FeatureWindow expired; Event stale = strong; stale.operation_id = "gone";
+        assert(!expired.upgrade(stale, 1000, 90000));
+    }
+    // Drift context: a call to an MCP object whose catalog entry changed inside
+    // the window adds weight and is explained in OCSF. It is context evidence,
+    // so it must not be enough to reach HIGH on its own.
+    {
+        Event context = event(1000, SIG_MCP_TOOL_CALL);
+        context.url = "/mcp";
+        context.mcp_object_type = "tool";
+        context.mcp_object_name = "read_file";
+        context.mcp_drift_context = true;
+        context.mcp_drift_age_ms = 60000;
+        Features with_context;
+        updateFeatures(with_context, context);
+        assert(with_context.mcp_drift_context_count == 1 && with_context.last_drift_context == 1000);
+        Event without = context;
+        without.mcp_drift_context = false;
+        Features plain_context;
+        updateFeatures(plain_context, without);
+        const double delta = scoreAPI(with_context) - scoreAPI(plain_context);
+        assert(delta > 0.0);
+        assert(scoreAPI(with_context) < 0.70);
+        const std::string record = buildApiGuardActivityJson(context, "uid", "proxy", 1000);
+        assert(record.find("\"mcp_drift_context\":{\"object_type\":\"tool\",\"object_name\":\"read_file\",\"age_ms\":60000}") != std::string::npos);
+    }
     // Close may signal a worker but must leave its handles/buffers untouched.
     CObject::proxy_log_status=true; CObject::gosleep_interval=100;
     Proxy p("proxy", "PROXY"); p.fp=std::tmpfile(); assert(p.fp);

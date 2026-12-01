@@ -146,23 +146,22 @@ services:
       - SOURCES_REDIS_HOST=redis
       - SOURCES_REDIS_PORT=6379
       - SOURCES_PROXY_REDIS=log_proxy
-      - LLM_GUARD_ENABLED=true
-      - LLM_GUARD_PROVIDER=nemo
-      - LLM_GUARD_URL=http://nemo:8000
-      - LLM_GUARD_CONFIG_ID=altprobe
-      - LLM_GUARD_MODEL=gpt-4o-mini
-      - LLM_GUARD_INSPECT_REQUEST=true
-      - LLM_GUARD_INSPECT_RESPONSE=true
-      - LLM_GUARD_TIMEOUT_MS=30000
-      - LLM_GUARD_MAX_BODY_BYTES=16384
+      - EXT_GUARD_NEMO_ENABLED=true
+      - EXT_GUARD_NEMO_URL=http://nemo:8000
+      - EXT_GUARD_NEMO_CONFIG_ID=altprobe
+      - EXT_GUARD_NEMO_MODEL=gpt-4o-mini
+      - EXT_GUARD_NEMO_INSPECT_REQUEST=true
+      - EXT_GUARD_NEMO_INSPECT_RESPONSE=true
+      - EXT_GUARD_NEMO_TIMEOUT_MS=30000
+      - EXT_GUARD_NEMO_MAX_BODY_BYTES=16384
       - CORRELATOR_DETECTION_ENABLED=true
-      - SINKS_OS_URL=http://opensearch:9200
-      - SINKS_OS_USER=admin
-      - SINKS_OS_PWD=admin
-      - SINKS_OS_TLS_VERIFY=false
-      - SINKS_OS_TYPES=OCSF
-      - SINKS_AF_URL=
-      - SINKS_AF_KEY=
+      - SINKS_OPENSEARCH_URL=http://opensearch:9200
+      - SINKS_OPENSEARCH_USER=admin
+      - SINKS_OPENSEARCH_PWD=admin
+      - SINKS_OPENSEARCH_TLS_VERIFY=false
+      - SINKS_OPENSEARCH_TYPES=OCSF
+      - SINKS_ALERTFLEX_URL=
+      - SINKS_ALERTFLEX_KEY=
     volumes:
       - altprobe-data:/var/lib/altprobe
     depends_on:

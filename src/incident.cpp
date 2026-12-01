@@ -44,13 +44,13 @@ bool Incident::Open() {
     opened_ = false;
     if (!incident_enabled) { source_status = false; return false; }
     try {
-        project_ = project_id; token_ = af_key;
+        project_ = project_id; token_ = alertflex_key;
         timeout_ = incident_timeout_ms; capacity_ = incident_max_pending;
         static const std::regex projectPattern("[A-Za-z0-9][A-Za-z0-9_-]{0,127}");
         if (!std::regex_match(project_, projectPattern) || token_.empty() || !safeText(token_) ||
             timeout_ < 100 || timeout_ > 60000 || incident_max_pending < 1 || incident_max_pending > 4096)
             throw std::runtime_error("invalid incident configuration");
-        std::string url = incident_url.empty() ? af_url : incident_url;
+        std::string url = incident_url.empty() ? alertflex_url : incident_url;
         if (!safeText(url) || url.find_first_of("?#\\") != std::string::npos)
             throw std::runtime_error("invalid incident URL");
         if (url.rfind("https://", 0) == 0) { https_ = true; url.erase(0, 8); }
@@ -188,7 +188,7 @@ void Incident::deliver(Pending& pending, bool& finished) {
     try {
         auto res = bounded_http::request(https_, host_, port_, target_, "POST", pending.incident.body,
             "Bearer " + token_, {{"Idempotency-Key", pending.incident.id}, {"Host", authority_}}, "application/json",
-            std::chrono::milliseconds(timeout_), [&] { return !opened_ || !source_status; }, 65536, af_tls_verify, af_tls_ca_file);
+            std::chrono::milliseconds(timeout_), [&] { return !opened_ || !source_status; }, 65536, alertflex_tls_verify, alertflex_tls_ca_file);
         unsigned status = res.result_int();
         httpStatus = status;
         if (status == 200 || status == 202) {

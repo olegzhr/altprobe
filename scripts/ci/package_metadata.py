@@ -28,9 +28,9 @@ def main():
     args = parser.parse_args()
     config_dir = ROOT / 'src/etc'
     configuration = (config_dir / 'altprobe.yaml').read_text(encoding='utf-8')
-    for field in ('af_key', 'os_pwd', 'splunk_token', 'bearer_token', 'redis_password'):
+    for field in ('alertflex_key', 'opensearch_pwd', 'splunk_token', 'bearer_token', 'redis_password'):
         # A release configuration may only carry an empty value; trailing
-        # comments such as "af_key: \"\"   # SINKS_AF_KEY" are not credentials.
+        # comments such as "alertflex_key: \"\"   # SINKS_ALERTFLEX_KEY" are not credentials.
         matches = re.findall(r'^\s*' + field + r'\s*:\s*([^#\n]*)', configuration, re.M)
         assert len(matches) == 1 and matches[0].strip() in ('', '""', "''"), 'Release configuration must not contain credentials: ' + field
     if args.check_config_only:
@@ -45,11 +45,11 @@ def main():
         control = extracted / 'control-metadata'
         subprocess.run(['dpkg-deb', '--control', str(package), str(control)], check=True)
         conffiles = (control / 'conffiles').read_text().splitlines()
-        for name in ('altprobe.yaml', 'api_guard.yaml', 'scoring_weights.yaml', 'sbom.yaml'):
+        for name in ('altprobe.yaml', 'int_guard.yaml', 'scoring_weights.yaml', 'sbom.yaml'):
             assert '/etc/altprobe/' + name in conffiles, 'User configuration must be a dpkg conffile: ' + name
         assert sha(extracted / 'usr/local/bin/altprobe') == sha(binary)
         configs = {}
-        for name in ('altprobe.yaml', 'api_guard.yaml', 'scoring_weights.yaml', 'sbom.yaml'):
+        for name in ('altprobe.yaml', 'int_guard.yaml', 'scoring_weights.yaml', 'sbom.yaml'):
             digest = sha(config_dir / name)
             assert sha(extracted / 'etc/altprobe' / name) == digest
             configs[name] = digest

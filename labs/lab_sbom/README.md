@@ -90,7 +90,7 @@ python3 labs/run_source_lab.py sbom stop
 - Trivy is installed only when the Altprobe image is built with
   `TRIVY=true`; the SBOM lab passes that build argument.
 - The scanner uses `/etc/altprobe/sbom.yaml` from this lab (mounted read-only).
-- `SINKS_OS_TYPES=OCSF` is enough: the scanner writes class 2002 directly to
+- `SINKS_OPENSEARCH_TYPES=OCSF` is enough: the scanner writes class 2002 directly to
   OpenSearch; no Alertflex instance is required.
 - The synthetic CVEs come from the pinned versions, not from a live application
   or a real registry.

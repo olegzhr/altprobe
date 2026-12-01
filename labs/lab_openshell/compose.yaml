@@ -114,13 +114,13 @@ services:
       SOURCES_PROXY_REDIS: log_proxy
       ALTPROBE_GATEWAY_TYPE: apisix
       TRACE_MODE: 'off'
-      SINKS_OS_URL: http://opensearch:9200
-      SINKS_OS_USER: admin
-      SINKS_OS_PWD: admin
-      SINKS_OS_TLS_VERIFY: 'false'
-      SINKS_OS_TYPES: OCSF,HTTP,OTEL
-      SINKS_AF_URL: ''
-      SINKS_AF_KEY: ''
+      SINKS_OPENSEARCH_URL: http://opensearch:9200
+      SINKS_OPENSEARCH_USER: admin
+      SINKS_OPENSEARCH_PWD: admin
+      SINKS_OPENSEARCH_TLS_VERIFY: 'false'
+      SINKS_OPENSEARCH_TYPES: OCSF,HTTP,OTEL
+      SINKS_ALERTFLEX_URL: ''
+      SINKS_ALERTFLEX_KEY: ''
     depends_on:
       redis: {condition: service_healthy}
       opensearch: {condition: service_healthy}
