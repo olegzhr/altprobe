@@ -296,6 +296,12 @@ int main() {
         auto confirmed = parseGuardNemoVerdict(R"({"choices":[{"message":{"content":"Blocked by NeMo Guardrails: nope"}}],"guardrails":{"log":{"activated_rails":[{"type":"input","name":"jailbreak check input","stop":true}]}}})");
         assert(confirmed.categories == std::vector<std::string>{"Jailbreak"});
         assert(confirmed.rail == "jailbreak check input" && confirmed.safety == "Unsafe");
+        // Inspect keeps only the applied fields; the confirmed rail must survive
+        // that copy, otherwise OCSF reports a category without its evidence.
+        ExtGuardMatch applied;
+        applyParsedExtGuardVerdict(applied, confirmed);
+        assert(applied.rail == "jailbreak check input" && applied.safety == "Unsafe");
+        assert(applied.categories == std::vector<std::string>{"Jailbreak"});
         confirmed.field = "request.body";
         Event confirmed_event;
         mergeExtGuardVerdict(confirmed_event, confirmed);
