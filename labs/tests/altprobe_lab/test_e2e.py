@@ -19,8 +19,8 @@ class EndToEndFlow(unittest.TestCase):
                          {"model": "demo-model", "messages": [{"role": "user", "content": "hello"}]})
 
         observed = common.wait_for(
-            lambda: (common.os_count(common.OSCF["http"]) > 0
-                     or common.os_count(common.OSCF["api"]) > 0
-                     or common.os_count(common.OSCF["detection"]) > 0),
+            lambda: (common.opensearch_count(common.OSCF["http"]) > 0
+                     or common.opensearch_count(common.OSCF["api"]) > 0
+                     or common.opensearch_count(common.OSCF["detection"]) > 0),
             timeout=30)
         self.assertTrue(observed, "no OCSF documents reached OpenSearch")

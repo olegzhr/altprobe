@@ -102,8 +102,11 @@ RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
 RUN test -x /usr/local/bin/altprobe \
     && if ! grep -q 'gateway_type:' /etc/altprobe/altprobe.yaml \
        || ! grep -q 'trace_mode:' /etc/altprobe/altprobe.yaml \
-       || ! grep -q 'os_types:' /etc/altprobe/altprobe.yaml \
+       || ! grep -q 'opensearch_types:' /etc/altprobe/altprobe.yaml \
        || ! grep -q 'trusted_peers:' /etc/altprobe/altprobe.yaml \
+       || ! grep -q '^guardrails:' /etc/altprobe/altprobe.yaml \
+       || ! grep -q 'mcp_drift_window_sec:' /etc/altprobe/altprobe.yaml \
+       || [ ! -f /etc/altprobe/int_guard.yaml ] \
        || grep -q '^policy:' /etc/altprobe/altprobe.yaml \
        || grep -q 'sidecar-grpc:' /etc/altprobe/altprobe.yaml; then \
          echo "ERROR: the installed Altprobe release package is older than this lab configuration." >&2; \

@@ -293,6 +293,53 @@ bool Inventory::objectKnown(const PolicyInventory& inventory, const Event& e) co
     return true;
 }
 
+McpDriftContext Inventory::resolveMcpDriftContext(const PolicyInventory& inventory,
+    const std::string& object_type, const std::string& object_name,
+    const std::string& url, int window_sec, int64_t now_ms) const {
+    McpDriftContext result;
+    if (window_sec <= 0 || object_name.empty() || now_ms <= 0) return result;
+    const int64_t window_ms = static_cast<int64_t>(window_sec) * 1000;
+    // last_changed is set on every real catalog update and only falls back to
+    // creation time for objects that were never updated.
+    auto recent = [&](int64_t created_ms, int64_t changed_ms) {
+        const int64_t stamp = changed_ms > 0 ? changed_ms : created_ms;
+        if (stamp <= 0) return false;
+        // A server clock ahead of the probe must not hide the change.
+        const int64_t age = now_ms > stamp ? now_ms - stamp : 0;
+        if (age > window_ms) return false;
+        result.recently_changed = true;
+        result.age_ms = age;
+        return true;
+    };
+    struct Candidate { std::string path; int64_t created; int64_t changed; };
+    std::vector<Candidate> candidates;
+    if (object_type == "tool") {
+        for (const auto& tool : inventory.mcp_tools)
+            if (tool.name == object_name)
+                candidates.push_back({tool.endpointPath, tool.createdAtMs, tool.lastChangedMs});
+    } else if (object_type == "resource") {
+        for (const auto& resource : inventory.mcp_resources)
+            if (resource.uri == object_name || resource.name == object_name)
+                candidates.push_back({resource.endpointPath, resource.createdAtMs, resource.lastChangedMs});
+    } else if (object_type == "prompt") {
+        for (const auto& prompt : inventory.mcp_prompts)
+            if (prompt.name == object_name)
+                candidates.push_back({prompt.endpointPath, prompt.createdAtMs, prompt.lastChangedMs});
+    }
+    if (candidates.empty()) return result;
+    // An endpoint-scoped baseline shadows the wildcard entry for the same name,
+    // the same precedence the catalog comparison uses.
+    bool has_exact = false;
+    for (const auto& candidate : candidates)
+        if (!candidate.path.empty() && !url.empty() && sameEndpointPath(candidate.path, url)) has_exact = true;
+    for (const auto& candidate : candidates) {
+        const bool exact = !candidate.path.empty() && !url.empty() && sameEndpointPath(candidate.path, url);
+        if (has_exact ? !exact : !candidate.path.empty()) continue;
+        if (recent(candidate.created, candidate.changed)) return result;
+    }
+    return result;
+}
+
 void Inventory::enrich(Event& e, bool inspect_request) {
     if (!isMcpSignal(e.signal) && e.mcp_method.empty() &&
         e.application_protocol != "mcp" && e.request_body.empty() && e.response_body.empty())
@@ -393,6 +440,18 @@ void Inventory::enrich(Event& e, bool inspect_request) {
             if (type == "tool") add(SIG_MCP_UNKNOWN_TOOL, "unknown_tool", type, e.mcp_object_name, "");
             if (type == "resource") add(SIG_MCP_UNKNOWN_RESOURCE, "unknown_resource", type, e.mcp_object_name, "");
             if (type == "prompt") add(SIG_MCP_UNKNOWN_PROMPT, "unknown_prompt", type, e.mcp_object_name, "");
+        }
+        // A known object whose baseline was created or changed recently is the
+        // drift-context case: the catalog change is already behind us, but a
+        // call to that object still deserves extra weight. An unknown object
+        // already carries drift evidence, so it is not double-tagged.
+        if (e.mcp_drifts.empty()) {
+            const auto drift = resolveMcpDriftContext(inventory, lowerCopy(e.mcp_object_type),
+                e.mcp_object_name, e.url, CObject::mcp_drift_window_sec, eventTimeMillis(0));
+            if (drift.recently_changed) {
+                e.mcp_drift_context = true;
+                e.mcp_drift_age_ms = drift.age_ms;
+            }
         }
     }
 

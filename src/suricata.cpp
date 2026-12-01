@@ -17,9 +17,9 @@
 #include "ids_json.h"
 #include "correlator.h"
 #include "classify.h"
-#include "api_guard.h"
+#include "int_guard.h"
 #include "eve.h"
-#include "llm_guard.h"
+#include "ext_guard.h"
 #include <set>
 #include <initializer_list>
 

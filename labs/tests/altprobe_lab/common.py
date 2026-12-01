@@ -65,7 +65,7 @@ def body_json(response):
     return json.loads(raw.decode())
 
 
-def os_count(pattern, query=None):
+def opensearch_count(pattern, query=None):
     if query is None:
         response = SESSION.get("{}/{}/_count".format(LAB_OS_BASE, pattern), timeout=20)
     else:
@@ -77,7 +77,7 @@ def os_count(pattern, query=None):
         return 0
 
 
-def os_search(pattern, body):
+def opensearch_search(pattern, body):
     response = SESSION.post("{}/{}/_search".format(LAB_OS_BASE, pattern),
                             json=body, timeout=20)
     try:

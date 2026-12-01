@@ -118,8 +118,8 @@ static bool sameCollectorEndpoint(const ParsedEndpoint& dest,
 }
 
 static bool matchesConfiguredCollector(const ParsedEndpoint& dest) {
-    return sameCollectorEndpoint(dest, CObject::af_url) ||
-           sameCollectorEndpoint(dest, CObject::os_url);
+    return sameCollectorEndpoint(dest, CObject::alertflex_url) ||
+           sameCollectorEndpoint(dest, CObject::opensearch_url);
 }
 
 unsigned int getBufferSize(const char* source) {
@@ -537,14 +537,17 @@ std::string buildApiGuardExplanationJson(const GuardMatch& match) {
     return json + "]}";
 }
 
-std::string buildLlmGuardExplanationJson(const LlmGuardMatch& m) {
+std::string buildExtGuardExplanationJson(const ExtGuardMatch& m) {
     auto q = [](const std::string& s) { return "\"" + escapeJsonString(s) + "\""; };
     std::string json = "{\"status\":" + q(m.status) + ",\"safety\":" + q(m.safety) +
         ",\"field\":" + q(m.field) + ",\"model\":" + q(m.model) + ",\"provider\":" + q(m.provider) +
         ",\"refusal\":" + q(m.refusal) + ",\"original_size\":" + std::to_string(m.original_size) +
         ",\"duration_ms\":" + std::to_string(m.duration_ms) + ",\"categories\":[";
     for (size_t i = 0; i < m.categories.size(); ++i) { if (i) json += ','; json += q(m.categories[i]); }
-    return json + "]}";
+    json += ']';
+    // Only a provider that names the stopping rail can justify a category.
+    if (!m.rail.empty()) json += ",\"rail\":" + q(m.rail);
+    return json + "}";
 }
 
 std::string buildApiGuardActivityJson(const Event& e,
@@ -560,12 +563,12 @@ std::string buildApiGuardActivityJson(const Event& e,
     }
     if (operation.empty()) operation = signal;
 
-    json.append(e.llm_guard.status.empty() ? "{\"activity_id\":1,\"activity_name\":\"API Guard Detection\"" :
+    json.append(e.ext_guard.status.empty() ? "{\"activity_id\":1,\"activity_name\":\"API Guard Detection\"" :
                                             "{\"activity_id\":1,\"activity_name\":\"API Guard Content Assessment\"");
     json.append(",\"category_uid\":6,\"category_name\":\"Application Activity\"");
     json.append(",\"class_uid\":6003,\"class_name\":\"API Activity\",\"action_id\":1");
     json.append(",\"type_uid\":600301");
-    if (e.llm_guard.status.empty() || e.llm_guard.status == "checked") json.append(",\"status_id\":1,\"status\":\"Success\"");
+    if (e.ext_guard.status.empty() || e.ext_guard.status == "checked") json.append(",\"status_id\":1,\"status\":\"Success\"");
     else json.append(",\"status_id\":2,\"status\":\"Failure\"");
     json.append(",\"metadata\":{\"uid\":\"");
     json.append(escapeJsonString(uid));
@@ -575,9 +578,9 @@ std::string buildApiGuardActivityJson(const Event& e,
     json.append(std::to_string(logged_time));
     json.append(",\"correlation_uid\":\"" + escapeJsonString(makeKey(e)) + "\"");
     json.append(",\"version\":\"1.8.0\",\"product\":{\"name\":\"API Guard\",\"vendor_name\":\"Alertflex\"}}");
-    if (e.llm_guard.status.empty()) json.append(",\"severity_id\":3,\"severity\":\"High\"");
+    if (e.ext_guard.status.empty()) json.append(",\"severity_id\":3,\"severity\":\"High\"");
     else if (isApiGuardThreat(e)) json.append(",\"severity_id\":4,\"severity\":\"High\"");
-    else if (e.llm_guard.safety == "Controversial" || e.llm_guard.status != "checked")
+    else if (e.ext_guard.safety == "Controversial" || e.ext_guard.status != "checked")
         json.append(",\"severity_id\":2,\"severity\":\"Low\"");
     else json.append(",\"severity_id\":1,\"severity\":\"Informational\"");
     json.append(",\"time\":");
@@ -652,11 +655,16 @@ std::string buildApiGuardActivityJson(const Event& e,
     json.append(",\"source_event\":{\"provider\":\"api_guard\",\"rule\":\"");
     json.append(escapeJsonString(signal));
     json.append("\"}},\"mcp_drifts\":" + buildMcpDriftsJson(e.mcp_drifts) +
+        (e.mcp_drift_context
+            ? ",\"mcp_drift_context\":{\"object_type\":\"" + escapeJsonString(e.mcp_object_type) +
+              "\",\"object_name\":\"" + escapeJsonString(e.mcp_object_name) +
+              "\",\"age_ms\":" + std::to_string(e.mcp_drift_age_ms) + "}"
+            : "") +
         ",\"mcp_inventory_version\":" + std::to_string(e.policy_inventory_version) +
         ",\"mcp_inventory_status\":\"" + escapeJsonString(e.policy_inventory_status) +
         "\",\"mcp_inventory_inspection_status\":\"" + escapeJsonString(e.policy_inventory_inspection_status) +
         "\",\"api_guard\":" + buildApiGuardExplanationJson(e.guard) +
-        (e.llm_guard.status.empty() ? "" : ",\"llm_guard\":" + buildLlmGuardExplanationJson(e.llm_guard)) +
+        (e.ext_guard.status.empty() ? "" : ",\"llm_guard\":" + buildExtGuardExplanationJson(e.ext_guard)) +
         ",\"observation\":{\"transport\":\"" + escapeJsonString(e.protocol) +
         "\",\"application_protocol\":\"" + escapeJsonString(e.application_protocol) +
         "\",\"operation_id\":\"" + escapeJsonString(e.operation_id) +

@@ -19,11 +19,11 @@
 #include <iostream>
 
 int main() {
-    CObject::os_enable = CObject::af_enable = CObject::log_debug = false;
+    CObject::opensearch_enable = CObject::alertflex_enable = CObject::log_debug = false;
     CObject::detection_enabled = true;
     CObject::host_name = "probe-config";
     CObject::waf_status = true;
-    CObject::llm_guard_enabled = false;
+    CObject::ext_guard_enabled = false;
     CObject::gateway_type = "higress";
     std::string error;
     Proxy proxy("proxy", "PROXY");

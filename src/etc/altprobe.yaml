@@ -7,7 +7,7 @@
 # Every supported parameter is listed below with the shipped value.
 # Empty addresses disable the corresponding source, sink or integration.
 # Rules, weights and scan tasks live in separate files:
-# etc/api_guard.yaml, etc/scoring_weights.yaml, etc/sbom.yaml, etc/coreruleset/.
+# etc/int_guard.yaml, etc/scoring_weights.yaml, etc/sbom.yaml, etc/coreruleset/.
 
 altprobe:
   gateway_type: apisix  # ALTPROBE_GATEWAY_TYPE; telemetry identity namespace
@@ -32,55 +32,56 @@ altprobe:
   # The legacy altprobe.trace_enabled flag is read only when trace_mode is
   # absent, so prefer this key.
   trace_mode: internal                      # TRACE_MODE
-  # API Guard rules (schema v2). A missing or invalid file keeps the last valid
-  # snapshot, or the built-in generated fallback at first start.
-  api_guard: "/etc/altprobe/api_guard.yaml" # ALTPROBE_API_GUARD
-  # Correlator scoring weights. Empty means compiled-in default weights.
-  scoring_weights: "/etc/altprobe/scoring_weights.yaml"  # ALTPROBE_SCORING_WEIGHTS
-  # OWASP Core Rule Set directory for the optional ModSecurity checks.
-  # Empty disables the CRS/WAF part; API Guard keeps working.
-  ruleset_path: "/etc/altprobe/coreruleset" # ALTPROBE_RULESET_PATH
 
-  # Optional LLM guard content inspection shared by all sensors.
-  # The former guard_llm / GUARD_LLM_* names were renamed to llm_guard /
-  # LLM_GUARD_*; update existing deployments.
-  # provider=ollama inspects with a local model; provider=nemo submits the
-  # captured body to a NeMo Guardrails API server (/v1/chat/completions) and
-  # uses its input rails as evidence. Verdicts never replace API Guard rules.
-  llm_guard:
-    enabled: false                     # LLM_GUARD_ENABLED
-    provider: "ollama"                 # LLM_GUARD_PROVIDER (ollama|nemo)
-    # Ollama or NeMo Guardrails endpoint: http(s)://host[:port][/base-path].
-    # Ollama examples (use the native API root, not /v1):
-    #   Docker Desktop host:  http://host.docker.internal:11434
-    #   Docker bridge host:   http://172.17.0.1:11434
-    #   Ollama sidecar:       http://ollama:11434
-    #   Bare-metal install:   http://127.0.0.1:11434
-    url: "http://host.docker.internal:11434"  # LLM_GUARD_URL
-    # Ollama model name; required when enabled.
-    model: "hf.co/mradermacher/Qwen3Guard-Gen-0.6B-GGUF:Q4_K_M"  # LLM_GUARD_MODEL
-    # NeMo Guardrails config_id; required for provider=nemo.
-    config_id: ""                      # LLM_GUARD_CONFIG_ID
-    # qwen3guard - raw /api/generate with the Qwen3Guard prompt template;
-    # json - /api/chat JSON verdict; binary_verdict - jailbreak classifier that
-    # supports request inspection only (inspect_response must stay false).
-    # Ignored when provider=nemo.
-    format: "qwen3guard"               # LLM_GUARD_FORMAT
-    inspect_request: true              # LLM_GUARD_INSPECT_REQUEST
-    inspect_response: true             # LLM_GUARD_INSPECT_RESPONSE
-    # Timeout per model call, 100..120000 ms.
-    timeout_ms: 10000                  # LLM_GUARD_TIMEOUT_MS
-    # Max bytes of a request or response sent to the model, 64..32768.
-    max_body_bytes: 16384              # LLM_GUARD_MAX_BODY_BYTES
-    # Bounded asynchronous queue, 1..512; excess jobs are dropped.
-    queue_size: 128                    # LLM_GUARD_QUEUE_SIZE
-    tls_verify: true                   # LLM_GUARD_TLS_VERIFY
-    tls_ca_file: ""                    # LLM_GUARD_TLS_CA_FILE (empty = system CA)
+guardrails:
+  # Internal guard rules (schema v2). A missing or invalid file keeps the last valid
+  # snapshot, or the built-in generated fallback at first start.
+  int_guard: "/etc/altprobe/int_guard.yaml"  # ALTPROBE_INT_GUARD
+  # OWASP Core Rule Set directory. Empty disables ModSecurity.
+  modsec_ruleset: "/etc/altprobe/coreruleset"  # ALTPROBE_MODSEC_RULESET
+
+  # Both providers can inspect the same captured bodies independently.
+  # Timeout per call: 100..120000 ms. Body limit: 64..32768 bytes.
+  # Queue capacity: 1..512 per provider. Excess jobs are dropped.
+  # An empty TLS CA file uses the system trust store.
+  ext_guard:
+    ollama:
+      enabled: false                   # EXT_GUARD_OLLAMA_ENABLED
+      # Use the native API root. Other examples: http://172.17.0.1:11434,
+      # http://ollama:11434 or http://127.0.0.1:11434.
+      url: "http://host.docker.internal:11434"  # EXT_GUARD_OLLAMA_URL
+      model: "hf.co/mradermacher/Qwen3Guard-Gen-0.6B-GGUF:Q4_K_M"  # EXT_GUARD_OLLAMA_MODEL
+      # qwen3guard uses /api/generate; json and binary_verdict use /api/chat.
+      # binary_verdict supports request inspection only.
+      format: "qwen3guard"             # EXT_GUARD_OLLAMA_FORMAT
+      inspect_request: true            # EXT_GUARD_OLLAMA_INSPECT_REQUEST
+      inspect_response: true           # EXT_GUARD_OLLAMA_INSPECT_RESPONSE
+      timeout_ms: 10000                # EXT_GUARD_OLLAMA_TIMEOUT_MS
+      max_body_bytes: 16384            # EXT_GUARD_OLLAMA_MAX_BODY_BYTES
+      queue_size: 128                  # EXT_GUARD_OLLAMA_QUEUE_SIZE
+      tls_verify: true                 # EXT_GUARD_OLLAMA_TLS_VERIFY
+      tls_ca_file: ""                  # EXT_GUARD_OLLAMA_TLS_CA_FILE
+
+    nemo:
+      enabled: false                   # EXT_GUARD_NEMO_ENABLED
+      # Altprobe calls /v1/chat/completions and uses NeMo input rails as evidence.
+      url: "http://nemo:8000"          # EXT_GUARD_NEMO_URL
+      model: "gpt-4o-mini"             # EXT_GUARD_NEMO_MODEL
+      config_id: ""                    # EXT_GUARD_NEMO_CONFIG_ID (required when enabled)
+      inspect_request: true            # EXT_GUARD_NEMO_INSPECT_REQUEST
+      inspect_response: true           # EXT_GUARD_NEMO_INSPECT_RESPONSE
+      timeout_ms: 10000                # EXT_GUARD_NEMO_TIMEOUT_MS
+      max_body_bytes: 16384            # EXT_GUARD_NEMO_MAX_BODY_BYTES
+      queue_size: 128                  # EXT_GUARD_NEMO_QUEUE_SIZE
+      tls_verify: true                 # EXT_GUARD_NEMO_TLS_VERIFY
+      tls_ca_file: ""                  # EXT_GUARD_NEMO_TLS_CA_FILE
 
 # Correlation and detection. These settings never grant or deny access; access
 # decisions are made by ctrlprobe, not by the collector.
 correlator:
   detection_enabled: true              # CORRELATOR_DETECTION_ENABLED
+  # Scoring weights. Empty means compiled-in default weights.
+  scoring_weights: "/etc/altprobe/scoring_weights.yaml"  # ALTPROBE_SCORING_WEIGHTS
   # Seconds an observed IP-to-agent alias stays valid (default 30).
   alias_ttl: 30                        # CORRELATOR_ALIAS_TTL
   # Seconds between repeated findings for the same entity (default 30).
@@ -91,32 +92,36 @@ correlator:
   entity_ttl: 90                       # CORRELATOR_ENTITY_TTL
   # Run state cleanup every N processed events (default 100).
   cleanup_interval: 100                # CORRELATOR_CLEANUP_INTERVAL
+  # Seconds during which a call to an MCP object whose catalog entry was
+  # created or changed is treated as drift context (default 1800).
+  # 0 disables the signal.
+  mcp_drift_window_sec: 1800           # CORRELATOR_MCP_DRIFT_WINDOW_SEC
 
 sinks:
   # Alertflex collector API base, for example https://alertflex.example/api/v1/
-  af_url: ""                           # SINKS_AF_URL
+  alertflex_url: ""                           # SINKS_ALERTFLEX_URL
   # Project collector key (not an agent key). Empty disables all Alertflex
   # log and incident delivery.
-  af_key: ""                           # SINKS_AF_KEY
+  alertflex_key: ""                           # SINKS_ALERTFLEX_KEY
   # Verify the Alertflex server certificate chain, expiry and DNS/IP SAN.
   # HTTPS certificate verification defaults to true for all sinks.
-  af_tls_verify: true                  # SINKS_AF_TLS_VERIFY
+  alertflex_tls_verify: true                  # SINKS_ALERTFLEX_TLS_VERIFY
   # PEM CA bundle; empty uses the system trust store.
-  af_tls_ca_file: ""                   # SINKS_AF_TLS_CA_FILE
+  alertflex_tls_ca_file: ""                   # SINKS_ALERTFLEX_TLS_CA_FILE
 
   # OpenSearch.
-  os_url: ""                           # SINKS_OS_URL, e.g. https://host:9200
-  os_user: "admin"                     # SINKS_OS_USER
-  os_pwd: ""                           # SINKS_OS_PWD
+  opensearch_url: ""                           # SINKS_OPENSEARCH_URL, e.g. https://host:9200
+  opensearch_user: "admin"                     # SINKS_OPENSEARCH_USER
+  opensearch_pwd: ""                           # SINKS_OPENSEARCH_PWD
   # Set false only for this sink to disable certificate verification.
-  os_tls_verify: true                  # SINKS_OS_TLS_VERIFY
-  os_tls_ca_file: ""                   # SINKS_OS_TLS_CA_FILE
+  opensearch_tls_verify: true                  # SINKS_OPENSEARCH_TLS_VERIFY
+  opensearch_tls_ca_file: ""                   # SINKS_OPENSEARCH_TLS_CA_FILE
   # Exported data types, independent and combinable:
   #   OCSF - findings (2002, 2004, 6003) and IDS DNS/network/TLS (4001, 4005, 4007)
   #   HTTP - HTTP activity (4002) honoring endpoint.osPipeline from Alertflex
   #   OTEL - every collected span, including spans without a trigger match
   # [] disables all three streams. The endpoint pipeline applies only to HTTP.
-  os_types: [OCSF, HTTP, OTEL]         # SINKS_OS_TYPES
+  opensearch_types: [OCSF, HTTP, OTEL]         # SINKS_OPENSEARCH_TYPES
 
   # Splunk HTTP Event Collector, independent of OpenSearch.
   # URL example: https://splunk.example:8088/services/collector/event
@@ -153,10 +158,10 @@ sinks:
   # Alertflex-specific delivery settings.
   alertflex:
     # Export HIGH/CRITICAL findings as Alertflex incidents, independently of
-    # access control. Requires af_key and a project_id.
+    # access control. Requires alertflex_key and a project_id.
     incident_enabled: false            # SINKS_ALERTFLEX_INCIDENT_ENABLED
-    # Incident API base; empty falls back to sinks.af_url.
-    url: ""                            # SINKS_ALERTFLEX_URL
+    # Incident API base; empty falls back to sinks.alertflex_url.
+    url: ""                            # SINKS_ALERTFLEX_INCIDENT_URL
     # Disk spool for incident retries; must be private and owned by the
     # service user. Keep it on a persistent volume (SINKS_ALERTFLEX_SPOOL_DIR).
     spool_dir: "/var/lib/altprobe/incidents"  # SINKS_ALERTFLEX_SPOOL_DIR

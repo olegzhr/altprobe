@@ -53,7 +53,7 @@ These stacks are for local evaluation, not for shared or production hosts:
 
 - published ports bind `127.0.0.1` only; nothing is exposed to the network;
 - OpenSearch runs with its security plugin disabled (`DISABLE_SECURITY_PLUGIN`),
-  and the shipped credentials (`SINKS_OS_PWD: admin`, `ALERTFLEX_KEY`) are lab
+  and the shipped credentials (`SINKS_OPENSEARCH_PWD: admin`, `ALERTFLEX_KEY`) are lab
   placeholders, not secrets;
 - `lab_suricata` runs Suricata `privileged` on `network_mode: host` to capture
   the lab bridge;

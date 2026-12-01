@@ -186,13 +186,13 @@ struct TraceDelivery::Impl {
                     } else if (destination == Destination::Graylog) {
                         accepted = sink.sendTraceToGraylog(body, &status, stopping);
                     } else if (destination == Destination::Alertflex) {
-                        Endpoint e(CObject::af_url);
+                        Endpoint e(CObject::alertflex_url);
                         e.target += "/traces/" + CObject::asset_name;
-                        const auto auth = "Bearer " + CObject::af_key;
+                        const auto auth = "Bearer " + CObject::alertflex_key;
                         auto response = bounded_http::request(e.https,e.host,e.port,e.target,"POST",body,auth,
                             {{"Idempotency-Key",id}},"application/json",std::chrono::milliseconds(traceConfig().timeout_ms),
                             [&] { return !opened || !owner.source_status; },65536,
-                            CObject::af_tls_verify,CObject::af_tls_ca_file);
+                            CObject::alertflex_tls_verify,CObject::alertflex_tls_ca_file);
                         status = response.result_int();
                         accepted = status >= 200 && status < 300;
                         if (accepted) {
@@ -203,8 +203,8 @@ struct TraceDelivery::Impl {
                         auto after = std::string(response[boost::beast::http::field::retry_after]);
                         if (!after.empty() && after.size() <= 6 && after.find_first_not_of("0123456789") == std::string::npos) delay = std::min(3600u,static_cast<unsigned>(std::stoul(after)));
                     } else {
-                        Endpoint e(CObject::os_url);
-                        std::string encoded; Base64::Encode(CObject::os_user+":"+CObject::os_pwd,&encoded);
+                        Endpoint e(CObject::opensearch_url);
+                        std::string encoded; Base64::Encode(CObject::opensearch_user+":"+CObject::opensearch_pwd,&encoded);
                         const auto auth = "Basic " + encoded;
                         // The OpenSearch ingest pipeline (altprobe-otel-spans)
                         // flattens OTLP into span.* documents, so the raw request
@@ -212,7 +212,7 @@ struct TraceDelivery::Impl {
                         auto response = bounded_http::request(e.https,e.host,e.port,"/"+traceIndex(body)+"/_doc/"+id,"PUT",body,auth,
                             {{"Idempotency-Key",id}},"application/json",std::chrono::milliseconds(traceConfig().timeout_ms),
                             [&] { return !opened || !owner.source_status; },65536,
-                            CObject::os_tls_verify,CObject::os_tls_ca_file);
+                            CObject::opensearch_tls_verify,CObject::opensearch_tls_ca_file);
                         status = response.result_int();
                         accepted = status >= 200 && status < 300;
                     }
@@ -237,10 +237,10 @@ TraceDelivery::~TraceDelivery() { Close(); }
 bool TraceDelivery::Open() {
     try {
         const auto& c = traceConfig();
-        if (!af_enable && !os_enable && !splunk_enable && !graylog_enable && c.mode != "external") { RequestStop(); return false; }
+        if (!alertflex_enable && !opensearch_enable && !splunk_enable && !graylog_enable && c.mode != "external") { RequestStop(); return false; }
         if (std::filesystem::create_directories(c.spool_dir) && chmod(c.spool_dir.c_str(),0700)) throw std::runtime_error("protect spool");
         // Bind durable records to their configured tenant, asset and destinations.
-        auto scope = traceDigest(project_id+"\n"+asset_name+"\n"+af_url+"\n"+os_url);
+        auto scope = traceDigest(project_id+"\n"+asset_name+"\n"+alertflex_url+"\n"+opensearch_url);
         auto base = c.spool_dir+"/"+scope;
         if (std::filesystem::create_directories(base) && chmod(base.c_str(),0700)) throw std::runtime_error("protect scope");
         impl_->af.openDirectory(base+"/alertflex"); impl_->os.openDirectory(base+"/opensearch"); impl_->input.openDirectory(base+"/incoming");
@@ -253,8 +253,8 @@ bool TraceDelivery::Open() {
 }
 bool TraceDelivery::ready() const { return impl_->opened; }
 bool TraceDelivery::HasFailed() const { return impl_->failed; }
-bool TraceDelivery::alertflex(const std::string& body) { try { return !af_enable || (ready() && impl_->af.put(body)); } catch (...) { return false; } }
-bool TraceDelivery::opensearch(const std::string& body) { try { return !os_enable || !traceConfig().os_otel || (ready() && impl_->os.put(body)); } catch (...) { return false; } }
+bool TraceDelivery::alertflex(const std::string& body) { try { return !alertflex_enable || (ready() && impl_->af.put(body)); } catch (...) { return false; } }
+bool TraceDelivery::opensearch(const std::string& body) { try { return !opensearch_enable || !traceConfig().opensearch_otel || (ready() && impl_->os.put(body)); } catch (...) { return false; } }
 bool TraceDelivery::splunk(const std::string& body) { try { return !splunk_enable || !splunk_otel || (ready() && impl_->splunk.put(body)); } catch (...) { return false; } }
 bool TraceDelivery::graylog(const std::string& body) { try { return !graylog_enable || !graylog_otel || (ready() && impl_->graylog.put(body)); } catch (...) { return false; } }
 bool TraceDelivery::stageSinks(const std::string& body, size_t& next) {
@@ -278,8 +278,8 @@ bool TraceDelivery::Go() {
         });
     };
     try {
-        if (af_enable) start(impl_->af, Destination::Alertflex);
-        if (os_enable) start(impl_->os, Destination::OpenSearch);
+        if (alertflex_enable) start(impl_->af, Destination::Alertflex);
+        if (opensearch_enable) start(impl_->os, Destination::OpenSearch);
         if (splunk_enable && splunk_otel) start(impl_->splunk, Destination::Splunk);
         if (graylog_enable && graylog_otel) start(impl_->graylog, Destination::Graylog);
         while (source_status) WaitForStop(std::chrono::milliseconds(250));

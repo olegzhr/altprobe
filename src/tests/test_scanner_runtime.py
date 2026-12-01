@@ -30,7 +30,7 @@ def check(binary, timeout):
                           'scan_command': f'touch {shlex.quote(str(started))}; exec sleep 60'}],
         }), encoding='utf-8')
         env = {key: value for key, value in os.environ.items()
-               if not key.startswith(('ALTPROBE_', 'SINKS_', 'SOURCES_', 'LLM_GUARD_', 'TRACE_', 'POLICY_'))}
+               if not key.startswith(('ALTPROBE_', 'SINKS_', 'SOURCES_', 'EXT_GUARD_', 'TRACE_', 'POLICY_'))}
         env.update(ALTPROBE_SBOM_CONFIG=str(config), TRACE_MODE='off',
                    SINKS_GRAYLOG_URL='http://127.0.0.1:1/gelf', SINKS_GRAYLOG_TYPES='OCSF',
                    SINKS_TRACE_SPOOL_DIR=str(work / 'traces'))

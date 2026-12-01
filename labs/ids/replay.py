@@ -32,7 +32,7 @@ def timestamp(offset=0):
     return (dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=offset)).isoformat()
 
 
-def count_with_field(os_url, index, field, deadline=40):
+def count_with_field(opensearch_url, index, field, deadline=40):
     """Wait until at least one stored document carries ``field``; return the count."""
     query = {"size": 0, "query": {"exists": {"field": field}}}
     last = {}
@@ -40,7 +40,7 @@ def count_with_field(os_url, index, field, deadline=40):
     while time.monotonic() < stop:
         try:
             request = urllib.request.Request(
-                os_url + "/" + index + "/_search",
+                opensearch_url + "/" + index + "/_search",
                 data=json.dumps(query).encode(),
                 headers={"Content-Type": "application/json"},
             )
@@ -56,7 +56,7 @@ def count_with_field(os_url, index, field, deadline=40):
     raise AssertionError(f"No documents with {field} in {index}; last response {last!r}")
 
 
-def verify_flows(os_url):
+def verify_flows(opensearch_url):
     """Wait for OCSF 4001 flow docs and exercise the dashboard composite aggregation."""
     query = {
         "size": 0,
@@ -79,7 +79,7 @@ def verify_flows(os_url):
     while time.monotonic() < deadline:
         try:
             request = urllib.request.Request(
-                os_url + "/" + FLOW_INDEX + "/_search",
+                opensearch_url + "/" + FLOW_INDEX + "/_search",
                 data=json.dumps(query).encode(),
                 headers={"Content-Type": "application/json"},
             )
@@ -171,10 +171,10 @@ def main():
             },
         })
 
-    os_url = os.getenv("OS_URL", "http://opensearch:9200").rstrip("/")
-    tls_docs = count_with_field(os_url, TLS_INDEX, "tls.sni")
-    dns_docs = count_with_field(os_url, DNS_INDEX, "query.hostname")
-    flow_buckets = verify_flows(os_url)
+    opensearch_url = os.getenv("OS_URL", "http://opensearch:9200").rstrip("/")
+    tls_docs = count_with_field(opensearch_url, TLS_INDEX, "tls.sni")
+    dns_docs = count_with_field(opensearch_url, DNS_INDEX, "query.hostname")
+    flow_buckets = verify_flows(opensearch_url)
     print(
         f"PASS {run}: OCSF 4001 TLS documents={tls_docs}, "
         f"4003 DNS documents={dns_docs}, {flow_buckets} source->destination flow buckets indexed"

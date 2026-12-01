@@ -50,7 +50,7 @@ bool loadCollectorSettings(int mode, std::string& error, const std::string& file
             gateway = environment("ALTPROBE_GATEWAY_TYPE", "apisix");
             enabled = boolean(environment("SINKS_ALERTFLEX_INCIDENT_ENABLED", "false"));
             allow_http = boolean(environment("SINKS_ALERTFLEX_ALLOW_HTTP", "false"));
-            url = environment("SINKS_ALERTFLEX_URL", "");
+            url = environment("SINKS_ALERTFLEX_INCIDENT_URL", "");
             spool = environment("SINKS_ALERTFLEX_SPOOL_DIR", "/var/lib/altprobe/incidents");
             timeout = integer(environment("SINKS_ALERTFLEX_TIMEOUT_MS", "5000"));
             capacity = integer(environment("SINKS_ALERTFLEX_MAX_PENDING", "512"));

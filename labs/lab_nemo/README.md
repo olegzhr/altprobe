@@ -11,7 +11,7 @@ LangChain agent
                                         └─ OpenAI-compatible mock LLM
 Altprobe
   ├─ consumes APISIX Redis log (log_proxy)
-  └─ LLM_GUARD_PROVIDER=nemo -> POST /v1/chat/completions
+  └─ EXT_GUARD_NEMO_ENABLED=true -> POST /v1/chat/completions
        stores an OCSF 6003 content assessment for request/response
 ```
 
@@ -31,7 +31,7 @@ The agent sends two prompts:
 | `nemo` | NVIDIA NeMo Guardrails 0.24.1 API server with the `altprobe` config |
 | `mock` | OpenAI-compatible `/v1/chat/completions` mock; no external LLM |
 | `redis` | APISIX request logs include request start time and listener address; Altprobe consumes `log_proxy` |
-| `altprobe` | Collector with `LLM_GUARD_PROVIDER=nemo` content inspection |
+| `altprobe` | Collector with NeMo content inspection enabled |
 | `opensearch` | OCSF 6003 assessments and dashboards |
 
 ## Start
@@ -73,17 +73,16 @@ Example result: `status=PASS checks=3`.
 
 ## Altprobe integration
 
-The collector reuses the existing guard client with a provider switch:
+Enable the collector's NeMo client independently of Ollama:
 
 ```text
-LLM_GUARD_ENABLED=true
-LLM_GUARD_PROVIDER=nemo
-LLM_GUARD_URL=http://nemo:8000
-LLM_GUARD_CONFIG_ID=altprobe
-LLM_GUARD_MODEL=gpt-4o-mini
+EXT_GUARD_NEMO_ENABLED=true
+EXT_GUARD_NEMO_URL=http://nemo:8000
+EXT_GUARD_NEMO_CONFIG_ID=altprobe
+EXT_GUARD_NEMO_MODEL=gpt-4o-mini
 ```
 
-For `provider=nemo`, the client POSTs the captured body to
+The client POSTs the captured body to
 `/v1/chat/completions` with `guardrails.config_id` and
 `guardrails.options.log.activated_rails=true`. A stopped input rail or the
 fixed refusal text is an `Unsafe` verdict. `Safe` requires a completed input

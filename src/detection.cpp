@@ -128,6 +128,7 @@ ScoringConfig defaultScoringConfig() {
         {"signals.endpoint_drift", 0.18},
         {"signals.unknown_tool", 0.24},
         {"signals.unknown_object", 0.20},
+        {"signals.mcp_drift_context", 0.15},
         {"signals.sampling_request", 0.16},
         {"signals.elicitation_request", 0.18},
         {"signals.shell_network", 0.12},
@@ -190,9 +191,7 @@ const ScoringConfig& scoringConfig() {
     static ScoringConfig cfg = [] {
         ScoringConfig loaded = defaultScoringConfig();
 
-        std::string path = CObject::scoring_weights_path;
-        const char* env_path = std::getenv("ALTPROBE_SCORING_WEIGHTS");
-        if (path.empty() && env_path) path = env_path;
+        const auto& path = CObject::scoring_weights_path;
         if (path.empty()) {
             CObject::SysLog((char*)"[Scoring] scoring_weights path is empty; using built-in weights");
             return loaded;
@@ -352,7 +351,7 @@ int findLastStageIndex(const Features& f, ChainStage stage) {
 void appendEvidence(Features& f, const Event& e, ChainStage stage) {
     Evidence ev;
     ev.guard = e.guard;
-    ev.llm_guard = e.llm_guard;
+    ev.ext_guard = e.ext_guard;
     ev.ts = e.ts;
     ev.source = e.source;
     ev.signal = e.signal;
@@ -372,6 +371,8 @@ void appendEvidence(Features& f, const Event& e, ChainStage stage) {
     ev.policy_inventory_status = e.policy_inventory_status;
     ev.policy_inventory_version = e.policy_inventory_version;
     ev.mcp_drifts = e.mcp_drifts;
+    ev.mcp_drift_context = e.mcp_drift_context;
+    ev.mcp_drift_age_ms = e.mcp_drift_age_ms;
     ev.policy_inventory_inspection_status = e.policy_inventory_inspection_status;
     ev.a2a_operation = e.a2a_operation;
     ev.a2a_agent_name = e.a2a_agent_name;
@@ -1187,6 +1188,15 @@ void updateFeatures(Features& f, const Event& e, const FeatureHints* hints) {
         }
     }
 
+    // A call to an MCP object whose catalog entry was created or changed inside
+    // the drift window is context evidence: it explains the extra weight but is
+    // not proof of an attack on its own.
+    if (e.mcp_drift_context) {
+        f.mcp_drift_context_count++;
+        f.last_drift_context = e.ts;
+        f.stage_mask |= STAGE_MCP;
+    }
+
     // Optional frequency enrichment. Some sensors can precompute request
     // frequency; if present, fold it into the network stage.
     if (e.freq > 20) {
@@ -1263,8 +1273,42 @@ bool FeatureWindow::expire(long now, long ttl_ms) {
     return !events_.empty();
 }
 
+namespace {
+// Classification strength for provider verdicts. A generic unsafe result must
+// not win over a confirmed Jailbreak, regardless of which worker finished first.
+int verdictRank(SignalType signal) {
+    if (signal == SIG_PROMPT_INJECTION) return 2;
+    if (signal == SIG_ANOMALY) return 1;
+    return 0;
+}
+}  // namespace
+
+bool FeatureWindow::upgrade(const Event& event, long now, long ttl_ms) {
+    // Without an operation id there is no way to prove that both verdicts
+    // describe the same capture; the caller then stores a separate observation.
+    if (event.operation_id.empty() || event.ext_guard.field.empty()) return false;
+    expire(now, ttl_ms);
+    for (auto& sample : events_) {
+        if (sample.event.operation_id != event.operation_id) continue;
+        if (sample.event.ext_guard.field != event.ext_guard.field) continue;
+        // A reused request id must not merge unrelated captures.
+        if (sample.event.url != event.url || sample.event.src_ip != event.src_ip) continue;
+        // The capture keeps exactly one observation, so the same verdict can
+        // never be scored twice, and the order the two workers finish in does
+        // not matter: the stronger classification always wins.
+        if (verdictRank(event.signal) <= verdictRank(sample.event.signal)) return true;
+        sample.event.signal = event.signal;
+        sample.event.guard = event.guard;
+        sample.event.ext_guard = event.ext_guard;
+        rebuild();
+        return true;
+    }
+    return false;
+}
+
 void FeatureWindow::add(const Event& event, long now, long ttl_ms) {
     expire(now, ttl_ms);
+    if (event.ext_guard.status == "checked" && upgrade(event, now, ttl_ms)) return;
     if (event.ts < now - (ttl_ms > 0 ? ttl_ms : 90000)) return;
     Sample sample{event, {isShellLike(event), isMcpContext(event), isAIGatewayIndicator(event.request_body)}};
     // Feature accumulation never inspects bodies again. Preserve their derived
@@ -1357,6 +1401,7 @@ double scoreAPI(const Features& f) {
     if (f.endpoint_drift_count > 0) score += weights.get("signals.endpoint_drift");
     if (f.unknown_tool_count > 0) score += weights.get("signals.unknown_tool");
     if (f.unknown_resource_count > 0 || f.unknown_prompt_count > 0) score += weights.get("signals.unknown_object");
+    if (f.mcp_drift_context_count > 0) score += weights.get("signals.mcp_drift_context");
     if (f.sampling_request_count > 0) score += weights.get("signals.sampling_request");
     if (f.elicitation_request_count > 0) score += weights.get("signals.elicitation_request");
     if (shell && network) score += weights.get("signals.shell_network");

@@ -29,7 +29,8 @@
 boost::lockfree::spsc_queue<Event> q_suricata_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_proxy_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_modsec_correlator{4096};
-boost::lockfree::spsc_queue<Event> q_llm_correlator{4096};
+boost::lockfree::spsc_queue<Event> q_ollama_correlator{4096};
+boost::lockfree::spsc_queue<Event> q_nemo_correlator{4096};
 
 std::atomic<bool> incident_ready{false};
 boost::lockfree::spsc_queue<IncidentEnvelope> q_finding_incident{512};
@@ -227,6 +228,9 @@ bool Correlator::Go() {
         // Streaming update path:
         // 1. Fold the new event into the entity feature state.
         // 2. Score the full attack chain accumulated in the sliding window.
+        // A second verdict for the same capture is folded into the existing
+        // observation (stronger classification wins), never added as a second
+        // scoring slot.
         window.add(event, now, secondsToMillis(CObject::entity_ttl, 90));
         const auto& f = window.features;
 
@@ -249,8 +253,21 @@ bool Correlator::Go() {
     };
 
     auto processEvent = [&](Event event) {
-        if (!detection_enabled || event.signal == SIG_UNKNOWN) return;
-        correlateEvent(event);
+        if (!detection_enabled) return;
+        if (!event.presidio_action.empty()) {
+            const long now = eventTimeMillis(0);
+            if (event.ts <= now + 60000 && now - event.ts <= secondsToMillis(CObject::entity_ttl, 90)) {
+                Features evidence{};
+                evidence.first_seen = evidence.last_seen = event.ts;
+                Event finding = event;
+                finding.url = event.url.substr(0, event.url.find('?'));
+                finding.provider = "ctrlprobe";
+                finding.rule = "presidio_pii";
+                emitFinding(makeKey(finding), evidence, 1.0, HIGH, finding);
+            }
+            event.presidio_action.clear();
+        }
+        if (event.signal != SIG_UNKNOWN) correlateEvent(event);
     };
 
     // Consume each single-producer queue separately. This keeps the queue type
@@ -264,7 +281,10 @@ bool Correlator::Go() {
     for (size_t left = q_modsec_correlator.read_available(); left && q_modsec_correlator.pop(e); --left) {
         processEvent(e);
     }
-    for (size_t left = q_llm_correlator.read_available(); left && q_llm_correlator.pop(e); --left) {
+    for (size_t left = q_ollama_correlator.read_available(); left && q_ollama_correlator.pop(e); --left) {
+        processEvent(e);
+    }
+    for (size_t left = q_nemo_correlator.read_available(); left && q_nemo_correlator.pop(e); --left) {
         processEvent(e);
     }
     
@@ -295,10 +315,15 @@ bool Correlator::emitFinding(
     try {
 
         std::string json;
-        const std::string incident_id = boost::uuids::to_string(boost::uuids::random_generator()());
+        const bool presidio = !e.presidio_action.empty();
+        const std::string incident_id = boost::uuids::to_string(presidio
+            ? boost::uuids::name_generator_sha1(boost::uuids::ns::url())(
+                  "alertflex/presidio\n" + project_id + "\n" + asset_name + "\n" +
+                  e.presidio_gateway_origin + "\n" + e.operation_id)
+            : boost::uuids::random_generator()());
 
         auto now = std::chrono::system_clock::now();
-        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        auto ms = presidio ? e.ts : std::chrono::duration_cast<std::chrono::milliseconds>(
             now.time_since_epoch()).count();
         std::string operation = apiOperationForEvent(e);
         std::string service_name = apiServiceForEvent(e);
@@ -372,7 +397,8 @@ bool Correlator::emitFinding(
         // MESSAGE (FREE TEXT)
         // =============================
 
-        json.append(",\"message\":\"Correlation detected for key=");
+        json.append(presidio ? ",\"message\":\"Presidio policy matched for key=" :
+                    ",\"message\":\"Correlation detected for key=");
         json.append(jsonEscape(key));
         json.append(" score=");
         json.append(std::to_string(score));
@@ -486,7 +512,13 @@ bool Correlator::emitFinding(
         json.append(std::to_string(f.last_seen));
         json.append("}}");
 
-        json.append(",\"unmapped\":{\"aos\":{");
+        json.append(",\"unmapped\":{");
+        if (presidio) {
+            json.append("\"presidio\":{\"action\":\"" + jsonEscape(e.presidio_action) +
+                "\",\"entity\":\"" + jsonEscape(e.presidio_entity) +
+                "\",\"rule_id\":\"" + jsonEscape(e.presidio_rule_id) + "\"},");
+        }
+        json.append("\"aos\":{");
         json.append("\"finding\":{\"title\":\"");
         json.append(jsonEscape(describeFindingTitle(f)));
         json.append("\",\"uid\":\"");
@@ -540,7 +572,7 @@ bool Correlator::emitFinding(
             json.append(jsonEscape(signalName(ev.signal)));
             json.append("\",\"api_guard\":");
             json.append(buildApiGuardExplanationJson(ev.guard));
-            if (!ev.llm_guard.status.empty()) json.append(",\"llm_guard\":" + buildLlmGuardExplanationJson(ev.llm_guard));
+            if (!ev.ext_guard.status.empty()) json.append(",\"llm_guard\":" + buildExtGuardExplanationJson(ev.ext_guard));
             json.append(",\"mitre_framework\":\"");
             json.append(jsonEscape(mitreFramework(ev.signal)));
             json.append("\",\"mitre_tactic\":\"");
@@ -581,6 +613,10 @@ bool Correlator::emitFinding(
             json.append(std::to_string(ev.policy_inventory_version));
             json.append(",\"mcp_inventory_inspection_status\":\"" + jsonEscape(ev.policy_inventory_inspection_status) + "\"");
             json.append(",\"mcp_drifts\":" + buildMcpDriftsJson(ev.mcp_drifts));
+            if (ev.mcp_drift_context)
+                json.append(",\"mcp_drift_context\":{\"object_type\":\"" + jsonEscape(ev.mcp_object_type) +
+                    "\",\"object_name\":\"" + jsonEscape(ev.mcp_object_name) +
+                    "\",\"age_ms\":" + std::to_string(ev.mcp_drift_age_ms) + "}");
             json.append(",\"a2a_operation\":\"");
             json.append(jsonEscape(ev.a2a_operation));
             json.append("\",\"a2a_agent_name\":\"");

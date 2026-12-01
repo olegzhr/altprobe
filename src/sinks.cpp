@@ -140,7 +140,7 @@ int Sinks::sendOcsfToLogSinks(const std::string& log, int ocsf_type, const std::
 }
 
 int Sinks::sendOcsfToLogSinks(const std::string& log, int ocsf_type, const std::string& pipeline, const std::string& source) {
-    if (source == "openshell") SysLog((char*)("[Sinks] openshell class=" + std::to_string(ocsf_type) + " os=" + (os_enable ? "1" : "0")).c_str());
+    if (source == "openshell") SysLog((char*)("[Sinks] openshell class=" + std::to_string(ocsf_type) + " os=" + (opensearch_enable ? "1" : "0")).c_str());
 
     int splunk_result = 1;
     if (splunk_enable) splunk_result = sendOcsfToSplunk(log, ocsf_type);
@@ -148,14 +148,14 @@ int Sinks::sendOcsfToLogSinks(const std::string& log, int ocsf_type, const std::
     if (graylog_enable) graylog_result = sendOcsfToGraylog(log, ocsf_type, pipeline, source);
     const int external_result = std::min(splunk_result, graylog_result);
 
-    if (!os_enable) return external_result;
-    if (ocsf_type == 4002 ? !traceConfig().os_http : !traceConfig().os_ocsf) return external_result;
+    if (!opensearch_enable) return external_result;
+    if (ocsf_type == 4002 ? !traceConfig().opensearch_http : !traceConfig().opensearch_ocsf) return external_result;
 
     try {
         const std::string payload = withProjectId(log, project_id);
-        bool is_https = (os_url.find("https://") == 0);
+        bool is_https = (opensearch_url.find("https://") == 0);
 
-        std::string url = os_url;
+        std::string url = opensearch_url;
         if (url.find("http://") == 0) url = url.substr(7);
         else if (url.find("https://") == 0) url = url.substr(8);
 
@@ -186,7 +186,7 @@ int Sinks::sendOcsfToLogSinks(const std::string& log, int ocsf_type, const std::
             target += "?pipeline=" + pipeline;
         }
 
-        std::string creds = os_user + ":" + os_pwd;
+        std::string creds = opensearch_user + ":" + opensearch_pwd;
         std::string enc;
         if (!Base64::Encode(creds, &enc)) return 0;
 
@@ -194,14 +194,14 @@ int Sinks::sendOcsfToLogSinks(const std::string& log, int ocsf_type, const std::
         
         if (log_debug) SysLog((char*) "Sent to OpenSearch");
 
-        int os_result = sendHttpRequest(
+        int opensearch_result = sendHttpRequest(
             is_https, host, port_str, target,
             "POST", payload, auth,
-            {}, "application/json", os_tls_verify, os_tls_ca_file
+            {}, "application/json", opensearch_tls_verify, opensearch_tls_ca_file
         ) ? 1 : 0;
 
-        if (source == "openshell") SysLog((char*)("[Sinks] openshell index=" + index + " result=" + std::to_string(os_result)).c_str());
-        return std::min(os_result, external_result);
+        if (source == "openshell") SysLog((char*)("[Sinks] openshell index=" + index + " result=" + std::to_string(opensearch_result)).c_str());
+        return std::min(opensearch_result, external_result);
 
     } catch (std::exception const& e) {
         SysLog((char*)e.what());

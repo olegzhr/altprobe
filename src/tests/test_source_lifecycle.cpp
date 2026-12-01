@@ -21,8 +21,8 @@
 #include <thread>
 
 int main() {
-    CObject::af_enable = CObject::os_enable = CObject::splunk_enable = CObject::graylog_enable = false;
-    CObject::detection_enabled = CObject::trace_enabled = CObject::llm_guard_enabled = false;
+    CObject::alertflex_enable = CObject::opensearch_enable = CObject::splunk_enable = CObject::graylog_enable = false;
+    CObject::detection_enabled = CObject::trace_enabled = CObject::ext_guard_enabled = false;
     Openshell source;
     const std::string network = R"({"class_uid":4001,"action_id":1,"time":1234,
         "device":{"hostname":"node-a","container":{"uid":"c1","name":"agent"}},

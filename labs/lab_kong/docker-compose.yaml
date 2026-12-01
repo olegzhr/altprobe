@@ -157,30 +157,31 @@ services:
       ALTPROBE_HOST_NAME: altprobe-kong-lab
       ALTPROBE_PROJECT_ID: demo-project
       ALTPROBE_LOG_DEBUG: 'true'
-      ALTPROBE_RULESET_PATH: /etc/altprobe/coreruleset
-      ALTPROBE_API_GUARD: /etc/altprobe/api_guard.yaml
+      ALTPROBE_MODSEC_RULESET: /etc/altprobe/coreruleset
+      ALTPROBE_INT_GUARD: /etc/altprobe/int_guard.yaml
       ALTPROBE_SBOM_CONFIG: /etc/altprobe/sbom-test.yaml
       CORRELATOR_DETECTION_ENABLED: 'true'
       CORRELATOR_ALIAS_TTL: '30'
       CORRELATOR_ALERT_COOLDOWN: '30'
       CORRELATOR_ENTITY_TTL: '90'
       CORRELATOR_CLEANUP_INTERVAL: '100'
-      SINKS_AF_TLS_VERIFY: ${SINKS_AF_TLS_VERIFY:-false}
-      SINKS_AF_TLS_CA_FILE: ${SINKS_AF_TLS_CA_FILE:-}
-      SINKS_OS_TLS_VERIFY: ${SINKS_OS_TLS_VERIFY:-false}
-      SINKS_OS_TLS_CA_FILE: ${SINKS_OS_TLS_CA_FILE:-}
-      SINKS_AF_URL: ${ALERTFLEX_URL:-http://mock:8000}
-      SINKS_AF_KEY: ${ALERTFLEX_KEY:-test-key-not-validated-by-mock}
-      SINKS_OS_URL: http://opensearch:9200
-      SINKS_OS_USER: admin
-      SINKS_OS_PWD: admin
+      CORRELATOR_MCP_DRIFT_WINDOW_SEC: '1800'
+      SINKS_ALERTFLEX_TLS_VERIFY: ${SINKS_ALERTFLEX_TLS_VERIFY:-false}
+      SINKS_ALERTFLEX_TLS_CA_FILE: ${SINKS_ALERTFLEX_TLS_CA_FILE:-}
+      SINKS_OPENSEARCH_TLS_VERIFY: ${SINKS_OPENSEARCH_TLS_VERIFY:-false}
+      SINKS_OPENSEARCH_TLS_CA_FILE: ${SINKS_OPENSEARCH_TLS_CA_FILE:-}
+      SINKS_ALERTFLEX_URL: ${ALERTFLEX_URL:-http://mock:8000}
+      SINKS_ALERTFLEX_KEY: ${ALERTFLEX_KEY:-test-key-not-validated-by-mock}
+      SINKS_OPENSEARCH_URL: http://opensearch:9200
+      SINKS_OPENSEARCH_USER: admin
+      SINKS_OPENSEARCH_PWD: admin
       SINKS_LOKI_URL: ''
       SOURCES_REDIS_HOST: redis
       SOURCES_REDIS_PORT: '6379'
       SOURCES_PROXY_REDIS: log_proxy
       SOURCES_PROXY_LOG: ''
       TRACE_MODE: internal
-      SINKS_OS_TYPES: OCSF,HTTP,OTEL
+      SINKS_OPENSEARCH_TYPES: OCSF,HTTP,OTEL
       SINKS_TRACE_SPOOL_DIR: /var/lib/altprobe/traces
     image: altprobe-lab-kong:local
   kong:
@@ -224,13 +225,13 @@ services:
       SOURCES_OTEL_HTTP_PORT: '4318'
       SOURCES_OTEL_GRPC_PORT: '4317'
       SOURCES_OTEL_TRUSTED_PEERS: 127.0.0.1,::1
-      SINKS_AF_URL: ''
-      SINKS_AF_KEY: ''
-      SINKS_OS_URL: http://opensearch:9200
-      SINKS_OS_USER: admin
-      SINKS_OS_PWD: admin
-      SINKS_OS_TLS_VERIFY: 'false'
-      SINKS_OS_TYPES: OTEL
+      SINKS_ALERTFLEX_URL: ''
+      SINKS_ALERTFLEX_KEY: ''
+      SINKS_OPENSEARCH_URL: http://opensearch:9200
+      SINKS_OPENSEARCH_USER: admin
+      SINKS_OPENSEARCH_PWD: admin
+      SINKS_OPENSEARCH_TLS_VERIFY: 'false'
+      SINKS_OPENSEARCH_TYPES: OTEL
       SOURCES_PROXY_REDIS: ''
       SOURCES_PROXY_LOG: ''
       ALTPROBE_SBOM_CONFIG: ''

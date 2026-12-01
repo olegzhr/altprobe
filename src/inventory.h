@@ -28,6 +28,11 @@
 
 // Matches observed REST/MCP/A2A operations to the current discovery baseline.
 // Enrichment describes known objects and drift; it does not make access decisions.
+struct McpDriftContext {
+    bool recently_changed = false;
+    int64_t age_ms = 0;
+};
+
 class Inventory : public RequestClassifier {
 public:
     Inventory() = default;
@@ -37,6 +42,13 @@ public:
     bool isA2aTaskActivity(const Http& http, const Event& e) const;
 
     void enrich(Event& e, bool inspect_request = true);
+
+    // Decides whether an observed MCP object was created or changed inside the
+    // configured drift window. Pure lookup: the caller supplies the baseline
+    // and "now", so the decision is testable without a live filter.
+    McpDriftContext resolveMcpDriftContext(const PolicyInventory& inventory,
+        const std::string& object_type, const std::string& object_name,
+        const std::string& url, int window_sec, int64_t now_ms) const;
 
     bool isMcpSignal(SignalType signal) const;
     bool canInventoryOverride(SignalType signal) const;

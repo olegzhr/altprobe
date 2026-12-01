@@ -91,7 +91,7 @@ string CObject::host_name = "";
 bool CObject::log_debug = false;
 int CObject::run_mode = 0;
 bool CObject::waf_status = true;
-string CObject::api_guard_path = "/etc/altprobe/api_guard.yaml";
+string CObject::int_guard_path = "/etc/altprobe/int_guard.yaml";
 string CObject::scoring_weights_path = "/etc/altprobe/scoring_weights.yaml";
 string CObject::ruleset_path = "";
 string CObject::project_id = "";
@@ -116,19 +116,19 @@ bool CObject::incident_allow_http = false;
 
 
 // sinks
-string CObject::af_url = "";
+string CObject::alertflex_url = "";
 string CObject::logs_rejected_dir = "/var/lib/altprobe/logs-rejected";
-bool CObject::af_tls_verify = true;
-string CObject::af_tls_ca_file = "";
-string CObject::af_key = "";
-bool CObject::af_enable = true;
+bool CObject::alertflex_tls_verify = true;
+string CObject::alertflex_tls_ca_file = "";
+string CObject::alertflex_key = "";
+bool CObject::alertflex_enable = true;
 
-string CObject::os_url = "";
-bool CObject::os_tls_verify = true;
-string CObject::os_tls_ca_file = "";
-string CObject::os_user = "";
-string CObject::os_pwd = "";
-bool CObject::os_enable = true;
+string CObject::opensearch_url = "";
+bool CObject::opensearch_tls_verify = true;
+string CObject::opensearch_tls_ca_file = "";
+string CObject::opensearch_user = "";
+string CObject::opensearch_pwd = "";
+bool CObject::opensearch_enable = true;
 string CObject::splunk_url = "";
 string CObject::splunk_token = "";
 string CObject::splunk_index = "altprobe";
@@ -195,19 +195,19 @@ bool CObject::GetConfig(int mode) {
                 }
                 
                 
-                env_val = getenv("ALTPROBE_API_GUARD");
-                api_guard_path = env_val ? env_val : "/etc/altprobe/api_guard.yaml";
-                if (log_debug) printf("altprobe.api_guard: %s\n", (char*) api_guard_path.c_str());
+                env_val = getenv("ALTPROBE_INT_GUARD");
+                int_guard_path = env_val ? env_val : "/etc/altprobe/int_guard.yaml";
+                if (log_debug) printf("guardrails.int_guard: %s\n", int_guard_path.c_str());
 
                 env_val = getenv("ALTPROBE_SCORING_WEIGHTS");
                 scoring_weights_path = env_val ? env_val : "/etc/altprobe/scoring_weights.yaml";
-                if (log_debug) printf("altprobe.scoring_weights: %s\n", (char*) scoring_weights_path.c_str());
+                if (log_debug) printf("correlator.scoring_weights: %s\n", scoring_weights_path.c_str());
                 
-                env_val = getenv("ALTPROBE_RULESET_PATH");
+                env_val = getenv("ALTPROBE_MODSEC_RULESET");
                 ruleset_path = env_val ? env_val : "";
                 waf_status = !ruleset_path.empty();
 
-                if (log_debug) printf("altprobe.ruleset_path: %s\n", (char*) ruleset_path.c_str());
+                if (log_debug) printf("guardrails.modsec_ruleset: %s\n", ruleset_path.c_str());
                 
                 // Correlator parameters: proxy/API correlation lives under
                 // correlator.
@@ -231,50 +231,60 @@ bool CObject::GetConfig(int mode) {
                 if (env_val) cleanup_interval = atoi(env_val);
                 if (log_debug) printf("correlator.cleanup_interval: %d\n", cleanup_interval);
 
+                env_val = getenv("CORRELATOR_MCP_DRIFT_WINDOW_SEC");
+                if (env_val) {
+                    char* end = nullptr;
+                    const long value = strtol(env_val, &end, 10);
+                    if (end == env_val || *end || value < 0 || value > 86400)
+                        throw std::runtime_error("CORRELATOR_MCP_DRIFT_WINDOW_SEC must be 0..86400 seconds");
+                    mcp_drift_window_sec = static_cast<int>(value);
+                }
+                if (log_debug) printf("correlator.mcp_drift_window_sec: %d\n", mcp_drift_window_sec);
+
                 // Trace parameters
                 env_val = getenv("TRACE_ENABLED");
                 trace_enabled = env_val ? (strcmp(env_val, "true") == 0) : true;
                 if (log_debug) printf("altprobe.trace_enabled: %s", trace_enabled ? "true\n" : "false\n");
 
                 // Sinks parameters
-                env_val = getenv("SINKS_AF_URL");
-                af_url = env_val ? env_val : "";
+                env_val = getenv("SINKS_ALERTFLEX_URL");
+                alertflex_url = env_val ? env_val : "";
                 env_val = getenv("SINKS_ALERTFLEX_LOGS_REJECTED_DIR");
                 logs_rejected_dir = env_val ? env_val : "/var/lib/altprobe/logs-rejected";
-                env_val = getenv("SINKS_AF_TLS_VERIFY");
+                env_val = getenv("SINKS_ALERTFLEX_TLS_VERIFY");
                 if (env_val && strcmp(env_val, "true") != 0 && strcmp(env_val, "false") != 0)
-                    throw std::runtime_error("SINKS_AF_TLS_VERIFY must be true or false");
-                af_tls_verify = !env_val || strcmp(env_val, "true") == 0;
-                env_val = getenv("SINKS_AF_TLS_CA_FILE");
-                af_tls_ca_file = env_val ? env_val : "";
-                if (log_debug) printf("sinks.af_url: %s\n", (char*) af_url.c_str());
+                    throw std::runtime_error("SINKS_ALERTFLEX_TLS_VERIFY must be true or false");
+                alertflex_tls_verify = !env_val || strcmp(env_val, "true") == 0;
+                env_val = getenv("SINKS_ALERTFLEX_TLS_CA_FILE");
+                alertflex_tls_ca_file = env_val ? env_val : "";
+                if (log_debug) printf("sinks.alertflex_url: %s\n", (char*) alertflex_url.c_str());
                 
-                env_val = getenv("SINKS_AF_KEY");
-                af_key = env_val ? env_val : "";
+                env_val = getenv("SINKS_ALERTFLEX_KEY");
+                alertflex_key = env_val ? env_val : "";
                 
-                if (af_url.empty() || af_key.empty()) af_enable = false;
-                if (log_debug) printf("sinks.af_enabled: %s", af_enable ? "true\n" : "false\n");
+                if (alertflex_url.empty() || alertflex_key.empty()) alertflex_enable = false;
+                if (log_debug) printf("sinks.alertflex_enabled: %s", alertflex_enable ? "true\n" : "false\n");
                 
-                env_val = getenv("SINKS_OS_URL");
-                os_url = env_val ? env_val : "";
-                env_val = getenv("SINKS_OS_TLS_VERIFY");
+                env_val = getenv("SINKS_OPENSEARCH_URL");
+                opensearch_url = env_val ? env_val : "";
+                env_val = getenv("SINKS_OPENSEARCH_TLS_VERIFY");
                 if (env_val && strcmp(env_val, "true") != 0 && strcmp(env_val, "false") != 0)
-                    throw std::runtime_error("SINKS_OS_TLS_VERIFY must be true or false");
-                os_tls_verify = !env_val || strcmp(env_val, "true") == 0;
-                env_val = getenv("SINKS_OS_TLS_CA_FILE");
-                os_tls_ca_file = env_val ? env_val : "";
-                if (log_debug) printf("sinks.os_url: %s\n", (char*) os_url.c_str());
+                    throw std::runtime_error("SINKS_OPENSEARCH_TLS_VERIFY must be true or false");
+                opensearch_tls_verify = !env_val || strcmp(env_val, "true") == 0;
+                env_val = getenv("SINKS_OPENSEARCH_TLS_CA_FILE");
+                opensearch_tls_ca_file = env_val ? env_val : "";
+                if (log_debug) printf("sinks.opensearch_url: %s\n", (char*) opensearch_url.c_str());
                 
-                env_val = getenv("SINKS_OS_USER");
-                os_user = env_val ? env_val : "";
-                if (log_debug) printf("sinks.os_user: %s\n", (char*) os_user.c_str());
+                env_val = getenv("SINKS_OPENSEARCH_USER");
+                opensearch_user = env_val ? env_val : "";
+                if (log_debug) printf("sinks.opensearch_user: %s\n", (char*) opensearch_user.c_str());
                 
-                env_val = getenv("SINKS_OS_PWD");
-                os_pwd = env_val ? env_val : "";
-                if (log_debug) printf("sinks.os_pwd: %s\n", os_pwd.empty() ? "[not configured]" : "[configured]");
+                env_val = getenv("SINKS_OPENSEARCH_PWD");
+                opensearch_pwd = env_val ? env_val : "";
+                if (log_debug) printf("sinks.opensearch_pwd: %s\n", opensearch_pwd.empty() ? "[not configured]" : "[configured]");
                 
-                if (os_url.empty() || os_user.empty() || os_pwd.empty())  os_enable = false;
-                if (log_debug) printf("sinks.os_enabled: %s", os_enable ? "true\n" : "false\n");
+                if (opensearch_url.empty() || opensearch_user.empty() || opensearch_pwd.empty())  opensearch_enable = false;
+                if (log_debug) printf("sinks.opensearch_enabled: %s", opensearch_enable ? "true\n" : "false\n");
 
                 env_val = getenv("SINKS_SPLUNK_URL");
                 splunk_url = env_val ? env_val : "";
@@ -364,15 +374,15 @@ bool CObject::GetConfig(int mode) {
                 if (log_debug) printf("altprobe.host_name: %s\n", (char*) host_name.c_str());
                 
                 
-                api_guard_path = config.getString("altprobe", "api_guard");
-                if (api_guard_path.empty()) api_guard_path = "/etc/altprobe/api_guard.yaml";
-                if (log_debug) printf("altprobe.api_guard: %s\n", (char*) api_guard_path.c_str());
+                int_guard_path = config.getNestedString({"guardrails", "int_guard"}, "/etc/altprobe/int_guard.yaml");
+                if (log_debug) printf("guardrails.int_guard: %s\n", int_guard_path.c_str());
 
-                scoring_weights_path = config.getString("altprobe", "scoring_weights");
-                if (scoring_weights_path.empty()) scoring_weights_path = "/etc/altprobe/scoring_weights.yaml";
-                if (log_debug) printf("altprobe.scoring_weights: %s\n", (char*) scoring_weights_path.c_str());
+                scoring_weights_path = config.getNestedString({"correlator", "scoring_weights"}, "/etc/altprobe/scoring_weights.yaml");
+                if (log_debug) printf("correlator.scoring_weights: %s\n", scoring_weights_path.c_str());
                 
-                ruleset_path = config.getString("altprobe", "ruleset_path");
+                // A wrong YAML type is a configuration error, not an empty path:
+                // silently disabling ModSecurity is not an acceptable fallback.
+                ruleset_path = config.getNestedString({"guardrails", "modsec_ruleset"});
                 waf_status = !ruleset_path.empty();
 
                 {
@@ -383,7 +393,7 @@ bool CObject::GetConfig(int mode) {
                     else if (log_debug && !project_id.empty())
                         printf("altprobe.project_id: %s\n", (char*) project_id.c_str());
                 }
-                if (log_debug) printf("altprobe.ruleset_path: %s\n", (char*) ruleset_path.c_str());
+                if (log_debug) printf("guardrails.modsec_ruleset: %s\n", ruleset_path.c_str());
                 
                 // Read correlator section: proxy/API correlation knobs.
                 detection_enabled = config.getBool("correlator", "detection_enabled", false);
@@ -391,37 +401,41 @@ bool CObject::GetConfig(int mode) {
                 alert_cooldown = config.getInt("correlator", "alert_cooldown", 30);
                 entity_ttl = config.getInt("correlator", "entity_ttl", 90);
                 cleanup_interval = config.getInt("correlator", "cleanup_interval", 100);
+                mcp_drift_window_sec = config.getIntStrict("correlator", "mcp_drift_window_sec", 1800);
+                if (mcp_drift_window_sec < 0 || mcp_drift_window_sec > 86400)
+                    throw std::runtime_error("invalid correlator.mcp_drift_window_sec");
                 if (log_debug) {
                     printf("correlator.detection_enabled: %s", detection_enabled ? "true\n" : "false\n");
                     printf("correlator.alias_ttl: %d\n", alias_ttl);
                     printf("correlator.alert_cooldown: %d\n", alert_cooldown);
                     printf("correlator.entity_ttl: %d\n", entity_ttl);
                     printf("correlator.cleanup_interval: %d\n", cleanup_interval);
+                    printf("correlator.mcp_drift_window_sec: %d\n", mcp_drift_window_sec);
                 }
 
                 // Read trace flag from the main collector section
                 trace_enabled = config.getBool("altprobe", "trace_enabled", true);
                 if (log_debug) printf("altprobe.trace_enabled: %s", trace_enabled ? "true\n" : "false\n");
 
-                af_url = config.getString("sinks", "af_url");
+                alertflex_url = config.getString("sinks", "alertflex_url");
                 logs_rejected_dir = config.getAlertflexString("logs_rejected_dir", "/var/lib/altprobe/logs-rejected");
-                af_tls_verify = config.getBoolStrict("sinks", "af_tls_verify", true);
-                af_tls_ca_file = config.getString("sinks", "af_tls_ca_file", "");
-                if (log_debug) printf("sinks.af_url: %s\n", (char*) af_url.c_str());
-                af_key = config.getString("sinks", "af_key");
-                if (af_url.empty() || af_key.empty()) af_enable = false;
-                if (log_debug) printf("sinks.af_enabled: %s", af_enable ? "true\n" : "false\n");
+                alertflex_tls_verify = config.getBoolStrict("sinks", "alertflex_tls_verify", true);
+                alertflex_tls_ca_file = config.getString("sinks", "alertflex_tls_ca_file", "");
+                if (log_debug) printf("sinks.alertflex_url: %s\n", (char*) alertflex_url.c_str());
+                alertflex_key = config.getString("sinks", "alertflex_key");
+                if (alertflex_url.empty() || alertflex_key.empty()) alertflex_enable = false;
+                if (log_debug) printf("sinks.alertflex_enabled: %s", alertflex_enable ? "true\n" : "false\n");
                 
-                os_url = config.getString("sinks", "os_url");
-                os_tls_verify = config.getBoolStrict("sinks", "os_tls_verify", true);
-                os_tls_ca_file = config.getString("sinks", "os_tls_ca_file", "");
-                if (log_debug) printf("sinks.os_url: %s\n", (char*) os_url.c_str());
-                os_user = config.getString("sinks", "os_user");
-                if (log_debug) printf("sinks.os_user: %s\n", (char*) os_user.c_str());
-                os_pwd = config.getString("sinks", "os_pwd");
-                if (log_debug) printf("sinks.os_pwd: %s\n", os_pwd.empty() ? "[not configured]" : "[configured]");
-                if (os_url.empty() || os_user.empty() || os_pwd.empty())  os_enable = false;
-                if (log_debug) printf("sinks.os_enabled: %s", os_enable ? "true\n" : "false\n");
+                opensearch_url = config.getString("sinks", "opensearch_url");
+                opensearch_tls_verify = config.getBoolStrict("sinks", "opensearch_tls_verify", true);
+                opensearch_tls_ca_file = config.getString("sinks", "opensearch_tls_ca_file", "");
+                if (log_debug) printf("sinks.opensearch_url: %s\n", (char*) opensearch_url.c_str());
+                opensearch_user = config.getString("sinks", "opensearch_user");
+                if (log_debug) printf("sinks.opensearch_user: %s\n", (char*) opensearch_user.c_str());
+                opensearch_pwd = config.getString("sinks", "opensearch_pwd");
+                if (log_debug) printf("sinks.opensearch_pwd: %s\n", opensearch_pwd.empty() ? "[not configured]" : "[configured]");
+                if (opensearch_url.empty() || opensearch_user.empty() || opensearch_pwd.empty())  opensearch_enable = false;
+                if (log_debug) printf("sinks.opensearch_enabled: %s", opensearch_enable ? "true\n" : "false\n");
 
                 splunk_url = config.getString("sinks", "splunk_url", "");
                 splunk_token = config.getString("sinks", "splunk_token", "");

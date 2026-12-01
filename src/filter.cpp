@@ -98,7 +98,7 @@ bool Filter::sendHttpRequest(
         const auto result = bounded_http::request(is_https, host, port, target,
             method, body, auth, parsedHeaders, body.empty() ? "" : content_type,
             std::chrono::seconds(60), [&] { return !source_status.load(); },
-            4 * 1024 * 1024, af_tls_verify, af_tls_ca_file);
+            4 * 1024 * 1024, alertflex_tls_verify, alertflex_tls_ca_file);
         if (result.result() != http::status::ok) {
             SysLog((char*)("[Filter] Inventory HTTP error: " + std::to_string(result.result_int())).c_str());
             return false;
@@ -117,14 +117,14 @@ bool Filter::sendHttpRequest(
 bool Filter::fetchInventory() {
 
     try {
-        bool is_https = (af_url.find("https://") == 0);
-        bool is_http = (af_url.find("http://") == 0);
+        bool is_https = (alertflex_url.find("https://") == 0);
+        bool is_http = (alertflex_url.find("http://") == 0);
         if (!is_https && !is_http) {
             SysLog((char*)"[Filter] Alertflex URL must start with http:// or https://");
             return false;
         }
 
-        std::string url = af_url.substr(is_https ? 8 : 7);
+        std::string url = alertflex_url.substr(is_https ? 8 : 7);
 
         // -------- HOST + BASE PATH --------
         size_t slash = url.find('/');
@@ -151,7 +151,7 @@ bool Filter::fetchInventory() {
             port_str = is_https ? "443" : "80";
         }
 
-        std::string auth = "Bearer " + af_key;
+        std::string auth = "Bearer " + alertflex_key;
         std::string response;
 
         if (!sendHttpRequest(
@@ -230,8 +230,8 @@ bool Filter::fetchInventory() {
                 tool_node.put("name", tool.name);
                 tool_node.put("description", tool.description);
                 tool_node.put("endpointPath", tool.endpointPath);
-                tool_node.put("createdAt", tool.createdAt);
-                tool_node.put("lastChanged", tool.lastChanged);
+                tool_node.put("createdAt", tool.createdAtMs);
+                tool_node.put("lastChanged", tool.lastChangedMs);
                 // inputSchema is already a JSON string, but for correct output we add it as is
                 try {
                     std::stringstream schema_ss(tool.inputSchema);
@@ -254,8 +254,8 @@ bool Filter::fetchInventory() {
                 resource_node.put("description", resource.description);
                 resource_node.put("mimeType", resource.mimeType);
                 resource_node.put("endpointPath", resource.endpointPath);
-                resource_node.put("createdAt", resource.createdAt);
-                resource_node.put("lastChanged", resource.lastChanged);
+                resource_node.put("createdAt", resource.createdAtMs);
+                resource_node.put("lastChanged", resource.lastChangedMs);
                 resources_array.push_back(std::make_pair("", resource_node));
             }
             root.add_child("mcp_resources", resources_array);
@@ -268,8 +268,8 @@ bool Filter::fetchInventory() {
                 prompt_node.put("description", prompt.description);
                 prompt_node.put("template", prompt.template_str);
                 prompt_node.put("endpointPath", prompt.endpointPath);
-                prompt_node.put("createdAt", prompt.createdAt);
-                prompt_node.put("lastChanged", prompt.lastChanged);
+                prompt_node.put("createdAt", prompt.createdAtMs);
+                prompt_node.put("lastChanged", prompt.lastChangedMs);
                 prompts_array.push_back(std::make_pair("", prompt_node));
             }
             root.add_child("mcp_prompts", prompts_array);

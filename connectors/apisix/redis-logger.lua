@@ -203,6 +203,7 @@ function _M.log(conf, ctx)
         agent_key_authenticated = ctx.altprobe_agent_identity ~= nil,
         agent_identity_gateway = ctx.altprobe_agent_identity and ctx.altprobe_agent_identity.gateway or "",
         agent_identity_principal = ctx.altprobe_agent_identity and ctx.altprobe_agent_identity.principal or "",
+        presidio = ctx.altprobe_presidio,
         mcp_session_id = ngx.var.http_mcp_session_id or "-",
         mcp_method = ctx.mcp_method or "-",
         request_uri = ngx.var.request_uri or "-",
@@ -226,8 +227,8 @@ function _M.log(conf, ctx)
         http_connection = ngx.var.http_connection or "-",
         http_content_type = ngx.var.http_content_type or "-",
         http_content_length = ngx.var.http_content_length or "-",
-        request_body = ctx.request_body or "",
-        response_body = ctx.resp_body or "",
+        request_body = ctx.altprobe_presidio and "" or (ctx.request_body or ""),
+        response_body = ctx.altprobe_presidio and "" or (ctx.resp_body or ""),
         req_headers = ctx.req_headers or "{}",
         resp_headers = ctx.resp_headers or "{}"
     }

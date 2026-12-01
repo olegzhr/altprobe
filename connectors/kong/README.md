@@ -35,7 +35,7 @@ Authorization, cookie and API-key headers are redacted; body capture is bounded.
 
 Use the [Kong lab](../../labs/lab_kong/README.md) and the
 [integration catalog](../README.md). The logger runs asynchronously; authentication/enforcement is configured separately in the gateway.
-Optional Ollama/NeMo inspection is configured on Altprobe through `LLM_GUARD_*`;
+Optional Ollama/NeMo inspection is configured on Altprobe through `EXT_GUARD_OLLAMA_*` and `EXT_GUARD_NEMO_*`;
 it consumes the captured request/response bodies and writes OCSF assessments.
 Capture limits remain significant: incomplete or oversized bodies must not be
 interpreted as a successful content check.

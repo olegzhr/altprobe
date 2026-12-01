@@ -56,7 +56,7 @@ bool loadTraceConfig(int mode, std::string& error, const std::string& file) {
             next.max_pending = number(env("SINKS_TRACE_MAX_PENDING", "4096"));
             next.max_spool_bytes = number(env("SINKS_TRACE_MAX_BYTES", "268435456"));
             next.timeout_ms = number(env("SINKS_TRACE_TIMEOUT_MS", "5000"));
-            types = split(env("SINKS_OS_TYPES", "OCSF,HTTP,OTEL"));
+            types = split(env("SINKS_OPENSEARCH_TYPES", "OCSF,HTTP,OTEL"));
             auto& c = next.collector;
             c.bind_host = env("SOURCES_OTEL_BIND_HOST", "127.0.0.1");
             next.http_port = number(env("SOURCES_OTEL_HTTP_PORT", "4318"));
@@ -77,7 +77,7 @@ bool loadTraceConfig(int mode, std::string& error, const std::string& file) {
             next.max_pending = read<int>(sinks, "trace_max_pending", next.max_pending);
             next.max_spool_bytes = read<uint64_t>(sinks, "trace_max_bytes", next.max_spool_bytes);
             next.timeout_ms = read<int>(sinks, "trace_timeout_ms", next.timeout_ms);
-            if (sinks && sinks["os_types"]) types = sinks["os_types"].as<std::vector<std::string>>();
+            if (sinks && sinks["opensearch_types"]) types = sinks["opensearch_types"].as<std::vector<std::string>>();
             auto sources = root["sources"];
             auto n = sources ? sources["otel"] : YAML::Node{}; auto& c = next.collector;
             next.http_port = read<int>(n,"http_port",next.http_port); next.grpc_port = read<int>(n,"grpc_port",next.grpc_port);
@@ -89,15 +89,15 @@ bool loadTraceConfig(int mode, std::string& error, const std::string& file) {
             c.tls_ca = read<std::string>(n,"tls_ca",""); next.bearer_token = read<std::string>(n,"bearer_token","");
         }
         if (next.mode != "internal" && next.mode != "external" && next.mode != "off") throw std::runtime_error("trace_mode must be internal, external or off");
-        next.os_ocsf = next.os_http = next.os_otel = false;
+        next.opensearch_ocsf = next.opensearch_http = next.opensearch_otel = false;
         std::set<std::string> unique;
         for (auto type : types) {
             for (char& ch : type) ch = std::toupper(static_cast<unsigned char>(ch));
-            if (!unique.insert(type).second) throw std::runtime_error("duplicate os_types entry");
-            if (type == "OCSF") next.os_ocsf = true;
-            else if (type == "HTTP") next.os_http = true;
-            else if (type == "OTEL") next.os_otel = true;
-            else throw std::runtime_error("os_types supports OCSF, HTTP and OTEL");
+            if (!unique.insert(type).second) throw std::runtime_error("duplicate opensearch_types entry");
+            if (type == "OCSF") next.opensearch_ocsf = true;
+            else if (type == "HTTP") next.opensearch_http = true;
+            else if (type == "OTEL") next.opensearch_otel = true;
+            else throw std::runtime_error("opensearch_types supports OCSF, HTTP and OTEL");
         }
         auto& c = next.collector;
         if (next.spool_dir.empty() || next.spool_dir[0] != '/' || next.max_pending < 1 || next.max_pending > 65536 ||

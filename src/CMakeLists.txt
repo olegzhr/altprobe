@@ -58,7 +58,7 @@ set(ALTPROBE_SOURCES
     correlator.cpp
     detection.cpp
     filter.cpp
-    llm_guard.cpp
+    ext_guard.cpp
     helpers.cpp
     incident.cpp
     inventory.cpp
@@ -74,7 +74,7 @@ set(ALTPROBE_SOURCES
     sinks.cpp
     source.cpp
     trace.cpp
-    api_guard.cpp
+    int_guard.cpp
     identity.cpp
     inventory_decode.cpp
     listener_transport.cpp
@@ -159,7 +159,7 @@ enable_testing()
 set(PROBE_TEST_DRIVERS
     test_collector_config
     test_feature_window
-    test_llm_guard
+    test_ext_guard
     test_http_deadlines
     test_incident_operation
     test_inventory_decode
@@ -178,7 +178,11 @@ if(BUILD_TESTING)
     add_executable(${driver} tests/${driver}.cpp)
     target_link_libraries(${driver} PRIVATE altprobe_core)
     target_compile_options(${driver} PRIVATE -UNDEBUG)
-    add_test(NAME ${driver} COMMAND ${driver})
+    if(driver STREQUAL "test_product_controls")
+      add_test(NAME ${driver} COMMAND ${driver} ${CMAKE_CURRENT_SOURCE_DIR}/etc/int_guard.yaml)
+    else()
+      add_test(NAME ${driver} COMMAND ${driver})
+    endif()
     set_tests_properties(${driver} PROPERTIES TIMEOUT 60)
   endforeach()
   add_test(NAME test_proxy_runtime COMMAND ${Python3_EXECUTABLE} -B
@@ -187,13 +191,16 @@ if(BUILD_TESTING)
   add_test(NAME test_scanner_runtime COMMAND ${Python3_EXECUTABLE} -B
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_scanner_runtime.py $<TARGET_FILE:altprobe>)
   set_tests_properties(test_scanner_runtime PROPERTIES TIMEOUT 20)
+  add_test(NAME test_mcp_drift_context COMMAND ${Python3_EXECUTABLE} -B
+      ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mcp_drift_context.py $<TARGET_FILE:altprobe>)
+  set_tests_properties(test_mcp_drift_context PROPERTIES TIMEOUT 90)
 endif()
 
 install(TARGETS altprobe RUNTIME DESTINATION bin)
 
 install(FILES
     etc/altprobe.yaml
-    etc/api_guard.yaml
+    etc/int_guard.yaml
     etc/scoring_weights.yaml
     etc/sbom.yaml
     DESTINATION /etc/altprobe

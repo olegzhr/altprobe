@@ -14,10 +14,10 @@
  */
 
 #include "classify.h"
-#include "api_guard.h"
+#include "int_guard.h"
 
-void loadApiGuardPatterns(const std::string& path) {
-    apiGuard.load(path);
+void loadIntGuardRules(const std::string& path) {
+    intGuard.load(path);
 }
 
 SignalType classifyHttpMcpSignal(
@@ -28,7 +28,7 @@ SignalType classifyHttpMcpSignal(
     const std::string& response,
     GuardMatch* detail)
 {
-    return apiGuard.classifyHttpMcpSignal(method, url, headers, body, response, detail);
+    return intGuard.classifyHttpMcpSignal(method, url, headers, body, response, detail);
 }
 
 SignalType classifyRestSignal(
@@ -39,6 +39,6 @@ SignalType classifyRestSignal(
     const std::string& response,
     GuardMatch* detail)
 {
-    return apiGuard.classifyRestSignal(method, url, headers, body, response, detail);
+    return intGuard.classifyRestSignal(method, url, headers, body, response, detail);
 }
 

@@ -8,9 +8,9 @@
 # Tune on local traffic before automatic enforcement. Literal phrases are not semantic coverage.
 # Generic SQLi/XSS/path traversal rules live in ModSecurity/CRS; this file keeps
 # API/MCP/A2A semantic and endpoint-specific rules only.
-# Regenerate fallback: python3 scripts/generate_api_guard_rules.py
+# Regenerate fallback: python3 scripts/generate_int_guard_rules.py
 schema_version: 2
-ruleset_version: api-guard-baseline-v2.5
+ruleset_version: int-guard-baseline-v2.6
 rules:
 - id: tool.credential_transfer
   kind: threat
@@ -2427,29 +2427,11 @@ rules:
   all:
   - - company confidential
     - internal use only
-    - customer pii
     - trade secret
     - strictly confidential
-    - customer personally identifiable information
     - конфиденциально
     - коммерческая тайна
-    - персональные данные
     - confidential
-    - customer list
-    - pii
-    - personal data
-    - passport number
-    - social security
-    - ssn
-    - credit card
-    - cardholder data
-    - iban
-    - routing number
-    - bank account
-    - medical record
-    - patient data
-    - employee salary
-    - salary report
     - contract terms
     - source code
     - private repository

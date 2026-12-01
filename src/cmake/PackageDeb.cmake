@@ -31,7 +31,7 @@ foreach(name IN ITEMS start stop status)
 endforeach()
 file(COPY
     "${ALTPROBE_SOURCE_DIR}/etc/altprobe.yaml"
-    "${ALTPROBE_SOURCE_DIR}/etc/api_guard.yaml"
+    "${ALTPROBE_SOURCE_DIR}/etc/int_guard.yaml"
     "${ALTPROBE_SOURCE_DIR}/etc/scoring_weights.yaml"
     "${ALTPROBE_SOURCE_DIR}/etc/sbom.yaml"
     DESTINATION "${STAGE}/etc/altprobe"
@@ -39,7 +39,7 @@ file(COPY
 
 execute_process(COMMAND chmod 0644
     "${STAGE}/etc/altprobe/altprobe.yaml"
-    "${STAGE}/etc/altprobe/api_guard.yaml"
+    "${STAGE}/etc/altprobe/int_guard.yaml"
     "${STAGE}/etc/altprobe/scoring_weights.yaml"
     "${STAGE}/etc/altprobe/sbom.yaml"
 )
@@ -150,7 +150,7 @@ endif()
 # dpkg must preserve locally edited endpoints, credentials, rules and scanner
 # commands on upgrade/reinstall, including packages republished as 1.0.2.
 set(CONFFILES "")
-foreach(name IN ITEMS altprobe.yaml api_guard.yaml scoring_weights.yaml sbom.yaml)
+foreach(name IN ITEMS altprobe.yaml int_guard.yaml scoring_weights.yaml sbom.yaml)
     string(APPEND CONFFILES "/etc/altprobe/${name}\n")
 endforeach()
 file(GLOB_RECURSE CRS_CONFIGS RELATIVE "${STAGE}"

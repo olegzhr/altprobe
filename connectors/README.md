@@ -13,7 +13,7 @@ adapters belong to ctrlprobe.
 | [traefik](traefik/README.md) | Traefik Yaegi middleware → Redis | `SOURCES_PROXY_REDIS` |
 | [higress](higress/README.md) | Higress WASM → private HTTP collector → Redis | `SOURCES_PROXY_REDIS` |
 | [`shipper`](shipper/README.md) | Suricata/OpenShell JSONL → Redis | Per-source `SOURCES_*_REDIS` |
-| [`opensearch`](opensearch/README.md) | OCSF templates, dashboards, provisioning | `SINKS_OS_URL` |
+| [`opensearch`](opensearch/README.md) | OCSF templates, dashboards, provisioning | `SINKS_OPENSEARCH_URL` |
 
 Altprobe normalizes gateway and IDS records to OCSF. The in-band correlator
 processes HTTP, MCP and API activity. Altprobe exports Suricata network
@@ -47,7 +47,7 @@ labs exercise the connectors end to end; see [`labs/tests`](../labs/tests/README
 
 ## Guard and source integrations
 
-Configure Ollama or NeMo through `altprobe.llm_guard` / `LLM_GUARD_*`.
+Configure Ollama and NeMo independently under `guardrails.ext_guard` or with `EXT_GUARD_OLLAMA_*` and `EXT_GUARD_NEMO_*`.
 Altprobe submits captured LLM bodies asynchronously and records the verdict
 as OCSF 6003 detection evidence. In [lab_nemo](../labs/lab_nemo/README.md),
 NeMo's input rail makes the decision for live requests routed to it.

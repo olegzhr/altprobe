@@ -293,22 +293,22 @@ bool Logs::sendCompressedBatch(const std::string& json, std::string* response) {
 
 int Logs::sendBatchToAF(const std::string& compressed, std::string* response) {
 
-    if (!af_enable) return 1;
+    if (!alertflex_enable) return 1;
 
-    if (af_url.empty() || af_key.empty()) {
+    if (alertflex_url.empty() || alertflex_key.empty()) {
         SysLog((char*)"[Logs] Alertflex not configured");
         return 0;
     }
 
     try {
-        bool is_https = (af_url.find("https://") == 0);
-        bool is_http = (af_url.find("http://") == 0);
+        bool is_https = (alertflex_url.find("https://") == 0);
+        bool is_http = (alertflex_url.find("http://") == 0);
         if (!is_https && !is_http) {
             SysLog((char*)"[Logs] Alertflex URL must start with http:// or https://");
             return 0;
         }
 
-        std::string url = af_url.substr(is_https ? 8 : 7);
+        std::string url = alertflex_url.substr(is_https ? 8 : 7);
 
         // -------- HOST + BASE PATH --------
         size_t slash = url.find('/');
@@ -352,7 +352,7 @@ int Logs::sendBatchToAF(const std::string& compressed, std::string* response) {
             "\"text_sample\":\"" + encoded + "\""
             "}";
 
-        std::string auth = "Bearer " + af_key;
+        std::string auth = "Bearer " + alertflex_key;
 
         return sendHttpRequest(
             is_https,
@@ -392,22 +392,22 @@ std::string Logs::jsonEscape(const std::string& value) {
 
 bool Logs::sendCountersToAF(const std::vector<ApiCounterEvent>& counters) {
 
-    if (!af_enable) return true;
+    if (!alertflex_enable) return true;
 
-    if (af_url.empty() || af_key.empty()) {
+    if (alertflex_url.empty() || alertflex_key.empty()) {
         SysLog((char*)"[Logs] Alertflex not configured for API counter sync");
         return false;
     }
 
     try {
-        bool is_https = (af_url.find("https://") == 0);
-        bool is_http = (af_url.find("http://") == 0);
+        bool is_https = (alertflex_url.find("https://") == 0);
+        bool is_http = (alertflex_url.find("http://") == 0);
         if (!is_https && !is_http) {
             SysLog((char*)"[Logs] Alertflex URL must start with http:// or https://");
             return false;
         }
 
-        std::string url = af_url.substr(is_https ? 8 : 7);
+        std::string url = alertflex_url.substr(is_https ? 8 : 7);
 
         size_t slash = url.find('/');
         std::string host_part = (slash != std::string::npos) ? url.substr(0, slash) : url;
@@ -441,7 +441,7 @@ bool Logs::sendCountersToAF(const std::vector<ApiCounterEvent>& counters) {
         }
         body << "]}";
         std::string ack;
-        if (!sendHttpRequest(is_https,host,port,target,"POST",body.str(),"Bearer "+af_key,{},"application/json",&ack)) return false;
+        if (!sendHttpRequest(is_https,host,port,target,"POST",body.str(),"Bearer "+alertflex_key,{},"application/json",&ack)) return false;
         Json parsed;
         if (!parseBoundedJson(ack,parsed) || !parsed.get("discovery_version") || parsed.get("discovery_version")->text!="2" ||
                 !parsed.get("received") || parsed.get("received")->text!=std::to_string(counters.size())) {
@@ -474,7 +474,7 @@ bool Logs::sendHttpRequest(
         const auto result = bounded_http::request(is_https, host, port, target,
             method, body, auth, headers, body.empty() ? "" : content_type,
             std::chrono::seconds(60), [&] { return !source_status.load(); },
-            1024 * 1024, af_tls_verify, af_tls_ca_file);
+            1024 * 1024, alertflex_tls_verify, alertflex_tls_ca_file);
         if (response) *response = result.body();
         return result.result() == http::status::ok || result.result() == http::status::created ||
                 result.result() == http::status::no_content;

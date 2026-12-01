@@ -35,7 +35,6 @@ public:
     bool authorizationReady = false;
     bool accessApproved = false;
     string blockStatus = "active";
-    string piiMode = "none";        // none | block | redact (from Alertflex endpoint)
     bool attachmentsAllowed = true;
     string status;
     int apicalls;
@@ -53,7 +52,6 @@ public:
         authorizationReady = false;
         accessApproved = false;
         blockStatus = "active";
-        piiMode = "none";
         attachmentsAllowed = true;
         status.clear();
         apicalls = 0;
@@ -71,8 +69,10 @@ struct McpTool {
     string inputSchemaKey; // Typed, order-independent comparison key.
     bool hasInputSchema = false;
     bool hasDescription = false;
-    string createdAt;
-    string lastChanged;
+    // Epoch milliseconds published by Alertflex. 0 means the server did not
+    // provide the timestamp, so no drift-context decision is possible.
+    int64_t createdAtMs = 0;
+    int64_t lastChangedMs = 0;
 };
 
 struct McpResource {
@@ -81,8 +81,8 @@ struct McpResource {
     string description;
     string mimeType;
     string endpointPath;
-    string createdAt;
-    string lastChanged;
+    int64_t createdAtMs = 0;
+    int64_t lastChangedMs = 0;
     bool hasName = false;
     bool hasDescription = false;
     bool hasMimeType = false;
@@ -97,8 +97,8 @@ struct McpPrompt {
     bool hasDescription = false;
     bool hasTemplate = false;
     string endpointPath;
-    string createdAt;
-    string lastChanged;
+    int64_t createdAtMs = 0;
+    int64_t lastChangedMs = 0;
 };
 
 // ==============================

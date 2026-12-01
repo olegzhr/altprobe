@@ -181,16 +181,19 @@ struct McpDrift {
     std::string field; // Changed field only; no observed schema/description contents.
 };
 
-struct LlmGuardMatch {
+struct ExtGuardMatch {
     std::string status, safety, field, model, provider;
     std::string refusal = "Unknown";
+    // Confirmed provider cause: the NeMo rail that stopped the request. Empty
+    // for Ollama and for verdicts that name no rail.
+    std::string rail;
     std::vector<std::string> categories;
     size_t original_size = 0;
     long duration_ms = 0;
 };
 
 struct Event {
-    LlmGuardMatch llm_guard;
+    ExtGuardMatch ext_guard;
     GuardMatch guard;
 
     long ts = 0; // event time (milliseconds)
@@ -201,6 +204,7 @@ struct Event {
     std::string agent_key; // resolved identity shared with tracing
     std::string identity_namespace; // separates client/gateway/local identities
     std::string operation_id;
+    std::string presidio_action, presidio_entity, presidio_rule_id, presidio_gateway_origin;
     std::string operation_state = "completed";
     std::string application_protocol;
     int operation_status = 0; // 0 unknown, 1 success, 2 error
@@ -264,6 +268,12 @@ struct Event {
     std::string policy_inventory_status;
     uint64_t policy_inventory_version = 0;
     std::vector<McpDrift> mcp_drifts;
+    // True when the object is known to the inventory, but its catalog entry was
+    // created or changed inside correlator.mcp_drift_window_sec. Context
+    // evidence for scoring: the change itself happened earlier and is not
+    // re-reported as a new drift record.
+    bool mcp_drift_context = false;
+    long mcp_drift_age_ms = 0;
     std::string policy_inventory_inspection_status;
 
     // A2A enrichment mirrors MCP metadata for agent-to-agent traffic.
@@ -299,7 +309,7 @@ struct Event {
 };
 
 struct Evidence {
-    LlmGuardMatch llm_guard;
+    ExtGuardMatch ext_guard;
     GuardMatch guard;
     long ts = 0;
     int source = 0;
@@ -322,6 +332,8 @@ struct Evidence {
     std::string policy_inventory_status;
     uint64_t policy_inventory_version = 0;
     std::vector<McpDrift> mcp_drifts;
+    bool mcp_drift_context = false;
+    long mcp_drift_age_ms = 0;
     std::string policy_inventory_inspection_status;
     std::string a2a_operation;
     std::string a2a_agent_name;
@@ -395,6 +407,7 @@ struct Features {
     int unknown_resource_count = 0;
     int unknown_prompt_count = 0;
     int endpoint_drift_count = 0;
+    int mcp_drift_context_count = 0;
     int prompt_access_count = 0;
     int sampling_request_count = 0;
     int elicitation_request_count = 0;
@@ -435,6 +448,7 @@ struct Features {
     long last_a2a = 0;
     long last_fraud_context = 0;
     long last_unknown_object = 0;
+    long last_drift_context = 0;
 
     // ---- Window control ----
     long first_seen = 0;
@@ -479,6 +493,10 @@ public:
     static constexpr size_t max_events = 4096;
     Features features;
     void add(const Event& event, long now, long ttl_ms);
+    // Fold a second verdict for the same capture and direction into the stored
+    // observation; the stronger classification wins. Returns true when the
+    // event was absorbed, so the caller must not add a second observation.
+    bool upgrade(const Event& event, long now, long ttl_ms);
     bool expire(long now, long ttl_ms); // false means the entire window expired.
     size_t size() const { return events_.size(); }
 };

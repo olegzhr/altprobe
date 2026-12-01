@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-CONFIGS=['altprobe.yaml','api_guard.yaml','scoring_weights.yaml','sbom.yaml']
+CONFIGS=['altprobe.yaml','int_guard.yaml','scoring_weights.yaml','sbom.yaml']
 
 def run(*args,**kwargs):
     return subprocess.run(args,check=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,**kwargs)

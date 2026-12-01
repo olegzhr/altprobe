@@ -15,8 +15,12 @@
 
 #include "collector_config.h"
 #include "cobject.h"
+#include "config.h"
 #include <cassert>
 #include <cstdlib>
+#include <fstream>
+#include <initializer_list>
+#include <unistd.h>
 
 int main() {
     std::string error;
@@ -45,12 +49,61 @@ int main() {
     setenv("ALTPROBE_GATEWAY_TYPE", "apisix", 1);
     assert(loadCollectorSettings(2, error));
 
-    unsetenv("SINKS_AF_TLS_VERIFY");
-    unsetenv("SINKS_OS_TLS_VERIFY");
+    unsetenv("SINKS_ALERTFLEX_TLS_VERIFY");
+    unsetenv("SINKS_OPENSEARCH_TLS_VERIFY");
     unsetenv("SINKS_SPLUNK_TLS_VERIFY");
     unsetenv("SINKS_GRAYLOG_TLS_VERIFY");
+    setenv("ALTPROBE_INT_GUARD", "/test/int_guard.yaml", 1);
+    setenv("ALTPROBE_SCORING_WEIGHTS", "", 1);
+    setenv("ALTPROBE_MODSEC_RULESET", "", 1);
     CObject settings;
     CObject::run_mode = 2;
     assert(settings.GetConfig(2));
-    assert(CObject::af_tls_verify && CObject::os_tls_verify && CObject::splunk_tls_verify && CObject::graylog_tls_verify);
+    assert(CObject::alertflex_tls_verify && CObject::opensearch_tls_verify && CObject::splunk_tls_verify && CObject::graylog_tls_verify);
+    assert(CObject::int_guard_path == "/test/int_guard.yaml" && CObject::scoring_weights_path.empty());
+    assert(CObject::ruleset_path.empty() && !CObject::waf_status);
+
+    // Strict scalar lookup: a mistyped guardrail path must fail the load instead
+    // of silently turning into an empty path that disables the control.
+    char yaml_path[] = "/tmp/altprobe-config-XXXXXX";
+    const int fd = mkstemp(yaml_path);
+    assert(fd >= 0);
+    auto write_yaml = [&](const char* body) {
+        std::ofstream out(yaml_path, std::ios::trunc);
+        out << body;
+    };
+    auto rejected = [&](std::initializer_list<const char*> path) {
+        YamlConfig config(yaml_path);
+        try { config.getNestedString(path); }
+        catch (const std::exception&) { return true; }
+        return false;
+    };
+    write_yaml(
+        "guardrails:\n"
+        "  int_guard: /etc/altprobe/int_guard.yaml\n"
+        "  modsec_ruleset: /etc/altprobe/coreruleset\n"
+        "correlator:\n"
+        "  scoring_weights: /etc/altprobe/scoring_weights.yaml\n");
+    {
+        YamlConfig config(yaml_path);
+        assert(config.getNestedString({"guardrails", "modsec_ruleset"}) == "/etc/altprobe/coreruleset");
+        assert(config.getNestedString({"correlator", "scoring_weights"}) == "/etc/altprobe/scoring_weights.yaml");
+        assert(config.getNestedString({"guardrails", "absent"}, "/fallback") == "/fallback");
+    }
+    // Explicitly empty keeps its documented meaning: ModSecurity is disabled.
+    write_yaml("guardrails:\n  modsec_ruleset: \"\"\n");
+    { YamlConfig config(yaml_path); assert(config.getNestedString({"guardrails", "modsec_ruleset"}).empty()); }
+    write_yaml("guardrails:\n  modsec_ruleset:\n");
+    { YamlConfig config(yaml_path); assert(config.getNestedString({"guardrails", "modsec_ruleset"}).empty()); }
+    // A list, a mapping or a scalar where a section is required is a hard error.
+    write_yaml("guardrails:\n  modsec_ruleset: [a, b]\n");
+    assert(rejected({"guardrails", "modsec_ruleset"}));
+    write_yaml("guardrails:\n  modsec_ruleset:\n    path: /etc/altprobe/coreruleset\n");
+    assert(rejected({"guardrails", "modsec_ruleset"}));
+    write_yaml("guardrails: /etc/altprobe\n");
+    assert(rejected({"guardrails", "modsec_ruleset"}));
+    write_yaml("guardrails:\n  int_guard: [a, b]\n");
+    assert(rejected({"guardrails", "int_guard"}));
+    close(fd);
+    unlink(yaml_path);
 }

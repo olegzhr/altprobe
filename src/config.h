@@ -17,6 +17,8 @@
 #define CONFIG_H
 
 #include <yaml-cpp/yaml.h>
+#include <initializer_list>
+#include <stdexcept>
 #include <string>
 #include <vector>
 #include <sstream>
@@ -48,6 +50,36 @@ public:
             }
         } catch (const YAML::Exception& e) {
             std::cerr << "Error reading '" << section << "." << key << "': " << e.what() << std::endl;
+        }
+        return default_value;
+    }
+
+    // Strict scalar lookup. A wrong node type is a configuration error, not an
+    // empty value: silently turning a mistyped guardrail path into an empty one
+    // would disable the control without a trace. An absent key or an explicit
+    // null still yields the default, so an intentionally empty value keeps its
+    // documented meaning.
+    std::string getNestedString(std::initializer_list<const char*> path, const std::string& default_value = "") const {
+        if (path.size() == 0) return default_value;
+        YAML::Node node = root;
+        std::string prefix;
+        size_t index = 0;
+        const size_t last = path.size() - 1;
+        for (const auto* key : path) {
+            if (!node.IsMap())
+                throw std::runtime_error("config: '" + prefix + "' must be a mapping");
+            const auto child = static_cast<const YAML::Node&>(node)[key];
+            if (!child || child.IsNull()) return default_value;
+            if (index == last) {
+                if (!child.IsScalar())
+                    throw std::runtime_error("config: '" + prefix + key + "' must be a scalar value");
+                return child.as<std::string>();
+            }
+            if (!child.IsMap())
+                throw std::runtime_error("config: '" + prefix + key + "' must be a mapping");
+            node.reset(child);
+            prefix += std::string(key) + '.';
+            ++index;
         }
         return default_value;
     }

@@ -46,7 +46,7 @@ std::string buildApiGuardActivityJson(const Event& e,
                                       const std::string& source_name,
                                       long logged_time);
 std::string buildApiGuardExplanationJson(const GuardMatch& match);
-std::string buildLlmGuardExplanationJson(const LlmGuardMatch& match);
+std::string buildExtGuardExplanationJson(const ExtGuardMatch& match);
 std::string buildMcpDriftsJson(const std::vector<McpDrift>& drifts);
 bool isApiGuardThreat(const Event& event);
 bool isApiGuardActivity(const Event& event);
