@@ -18,6 +18,26 @@ def context(**overrides):
     return values
 
 
+class MergeClient:
+    """Minimal GitHub client for merged_request tests."""
+
+    def __init__(self, pulls=None, message='', pull=None):
+        self.pulls = pulls if pulls is not None else []
+        self.message = message
+        self.pull = pull
+        self.urls = []
+
+    def request(self, method, url):
+        self.urls.append(url)
+        if url.endswith('/pulls'):
+            return self.pulls
+        if '/commits/' in url:
+            return {'commit': {'message': self.message}}
+        if '/pulls/' in url:
+            return self.pull or {}
+        raise AssertionError('Unexpected API endpoint: ' + url)
+
+
 class ReleaseGuards(unittest.TestCase):
     def test_pull_request_cannot_publish(self):
         with self.assertRaises(RuntimeError):
@@ -60,18 +80,37 @@ class ReleaseGuards(unittest.TestCase):
             publisher.protected_branch(Client(), 'release')
 
     def test_only_merged_pull_request_is_published(self):
-        class Client:
-            def __init__(self, pulls):
-                self.pulls = pulls
-            def request(self, method, url):
-                assert url.endswith('/pulls'), 'Unexpected API endpoint'
-                return self.pulls
-        open_request = [{'number': 7, 'merged_at': None, 'base': {'ref': 'master'}}]
-        self.assertIsNone(publisher.merged_request(Client(open_request), context()))
         merged = [{'number': 8, 'merged_at': '2026-11-22T00:00:00Z', 'base': {'ref': 'master'}}]
-        self.assertEqual(publisher.merged_request(Client(merged), context()), 8)
+        self.assertEqual(publisher.merged_request(MergeClient(merged), context()), 8)
+        open_request = [{'number': 7, 'merged_at': None, 'base': {'ref': 'master'}}]
+        self.assertIsNone(publisher.merged_request(MergeClient(open_request), context()))
         other_base = [{'number': 9, 'merged_at': '2026-11-22T00:00:00Z', 'base': {'ref': 'dev'}}]
-        self.assertIsNone(publisher.merged_request(Client(other_base), context()))
+        self.assertIsNone(publisher.merged_request(MergeClient(other_base), context()))
+
+    def test_merge_subject_publishes_when_association_is_empty(self):
+        # The commit/PR association index can lag for minutes and stayed empty
+        # during the GitHub incident on 2026-12-02, which skipped the v1.0.2
+        # publication. The merge subject names the PR; the PR is still verified.
+        client = MergeClient(
+            pulls=[],
+            message='Merge pull request #32 from olegzhr/fix/ext-guard-rail-20261202\n\nKeep the rail',
+            pull={'number': 32, 'merged_at': '2026-12-02T18:00:24Z', 'base': {'ref': 'master'},
+                  'merge_commit_sha': 'a' * 40})
+        self.assertEqual(publisher.merged_request(client, context()), 32)
+        self.assertTrue(any(url.endswith('/pulls/32') for url in client.urls))
+
+    def test_merge_subject_rejects_unverified_pull(self):
+        message = 'Merge pull request #32 from olegzhr/fix/ext-guard-rail-20261202'
+        pull = {'number': 32, 'merged_at': '2026-12-02T18:00:24Z', 'base': {'ref': 'master'},
+                'merge_commit_sha': 'a' * 40}
+        for override in ({'merged_at': None}, {'base': {'ref': 'dev'}},
+                         {'merge_commit_sha': 'b' * 40}):
+            client = MergeClient(pulls=[], message=message, pull=dict(pull, **override))
+            self.assertIsNone(publisher.merged_request(client, context()))
+
+    def test_plain_push_without_pull_request_is_not_published(self):
+        self.assertIsNone(publisher.merged_request(
+            MergeClient(pulls=[], message='Direct commit to master'), context()))
 
     def test_invalid_commit_is_rejected(self):
         class Client:
