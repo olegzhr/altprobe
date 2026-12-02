@@ -157,13 +157,41 @@ def protected_branch(client, branch):
         raise RuntimeError('Release publishing requires a protected target branch')
 
 
+MERGE_SUBJECT = re.compile(r'^Merge pull request #(\d+) from ')
+
+
+def _verified_pull(client, number, commit, branch):
+    """Return ``number`` only for a merged PR whose merge commit is ``commit``."""
+    pull = client.request('GET', f'{API}/repos/{REPOSITORY}/pulls/{number}')
+    if not isinstance(pull, dict) or not pull.get('merged_at'):
+        return None
+    if pull.get('base', {}).get('ref') != branch:
+        return None
+    if pull.get('merge_commit_sha') != commit:
+        return None
+    return number
+
+
 def merged_request(client, env):
     commit = env['GITHUB_SHA']
     if not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise RuntimeError('Invalid GitHub commit identity')
+    branch = env['GITHUB_REF_NAME']
     pulls = client.request('GET', f'{API}/repos/{REPOSITORY}/commits/{commit}/pulls')
-    return next((pull['number'] for pull in pulls
-                 if pull.get('merged_at') and pull.get('base', {}).get('ref') == env['GITHUB_REF_NAME']), None)
+    for pull in pulls or []:
+        if pull.get('merged_at') and pull.get('base', {}).get('ref') == branch:
+            return pull['number']
+    # The commit/PR association index can lag for minutes, and during a GitHub
+    # incident it can stay empty (exactly what skipped the v1.0.2 publication on
+    # 2026-12-02). The merge commit subject names the PR unambiguously, so fall
+    # back to it and then verify the PR through the API: still merged, still the
+    # target branch, and its merge_commit_sha must be this commit.
+    details = client.request('GET', f'{API}/repos/{REPOSITORY}/commits/{commit}')
+    message = ((details.get('commit') or {}).get('message') or '') if isinstance(details, dict) else ''
+    match = MERGE_SUBJECT.match(message)
+    if not match:
+        return None
+    return _verified_pull(client, int(match.group(1)), commit, branch)
 
 
 def run_id(env):
@@ -182,8 +210,10 @@ def main():
     protected_branch(client, os.environ['GITHUB_REF_NAME'])
     request_number = merged_request(client, os.environ)
     if request_number is None:
-        print('No merged pull request for this commit; GitHub publication skipped.')
-        return
+        # Never finish green without publishing: a silent skip hides exactly the
+        # failure this job exists to prevent. A failed job is visible and can be
+        # re-run once the API recovers.
+        raise RuntimeError('No merged pull request for this commit; refusing to publish')
     print('Publishing verified merged pull request #' + str(request_number))
     root = Path(__file__).resolve().parents[2]
     provenance = json.loads((root / 'dist/build-provenance.json').read_text())
