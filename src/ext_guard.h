@@ -37,6 +37,9 @@ std::string extGuardPayload(const ExtGuardConfig&, const std::string& request,
 ExtGuardMatch parseExtGuardVerdict(const std::string& content, const std::string& format);
 ExtGuardMatch parseGuardNemoVerdict(const std::string& response);
 void mergeExtGuardVerdict(Event& event, const ExtGuardMatch& verdict);
+// Copy the fields Inspect keeps from a parsed verdict. Kept separate so the
+// regression test can prove the confirmed rail survives the copy.
+void applyParsedExtGuardVerdict(ExtGuardMatch& target, const ExtGuardMatch& parsed);
 
 // Each provider has its own worker and bounded queue shared by the sensors.
 class ExtGuard : public Source {

@@ -324,6 +324,15 @@ void mergeExtGuardVerdict(Event& e, const ExtGuardMatch& v) {
     e.guard.confidence = 0; // Safety label is not a calibrated probability.
 }
 
+void applyParsedExtGuardVerdict(ExtGuardMatch& target, const ExtGuardMatch& parsed) {
+    target.safety = parsed.safety;
+    target.categories = parsed.categories;
+    target.refusal = parsed.refusal;
+    // The stopping rail is the confirmed cause. Dropping it here would publish
+    // a category without the evidence that justifies it.
+    target.rail = parsed.rail;
+}
+
 ExtGuard::ExtGuard(const char* provider) { config_.provider = provider; }
 
 bool ExtGuard::GetConfig(int mode) {
@@ -492,9 +501,7 @@ void ExtGuard::Inspect(const Job& job, bool response_check) {
             else if (config_.provider == "nemo") {
                 auto parsed = parseGuardNemoVerdict(reply.body());
                 v.status = parsed.status;
-                if (parsed.status == "checked") {
-                    v.safety = parsed.safety; v.categories = parsed.categories; v.refusal = parsed.refusal;
-                }
+                if (parsed.status == "checked") applyParsedExtGuardVerdict(v, parsed);
             } else {
                 boost::property_tree::ptree tree;
                 std::istringstream stream(reply.body()); boost::property_tree::read_json(stream, tree);
@@ -503,7 +510,7 @@ void ExtGuard::Inspect(const Job& job, bool response_check) {
                     auto parsed = parseExtGuardVerdict(tree.get<std::string>(
                         config_.format == "qwen3guard" ? "response" : "message.content"), config_.format);
                     v.status = parsed.status;
-                    if (parsed.status == "checked") { v.safety = parsed.safety; v.categories = parsed.categories; v.refusal = parsed.refusal; }
+                    if (parsed.status == "checked") applyParsedExtGuardVerdict(v, parsed);
                 }
             }
         } catch (const boost::system::system_error& ex) {
