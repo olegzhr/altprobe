@@ -97,7 +97,7 @@ bool Filter::sendHttpRequest(
         // interrupts the exchange even if the remote peer never responds.
         const auto result = bounded_http::request(is_https, host, port, target,
             method, body, auth, parsedHeaders, body.empty() ? "" : content_type,
-            std::chrono::seconds(60), [&] { return !source_status.load(); },
+            refreshInterval(), [&] { return !source_status.load(); },
             4 * 1024 * 1024, alertflex_tls_verify, alertflex_tls_ca_file);
         if (result.result() != http::status::ok) {
             SysLog((char*)("[Filter] Inventory HTTP error: " + std::to_string(result.result_int())).c_str());
@@ -162,7 +162,7 @@ bool Filter::fetchInventory() {
                 "GET",
                 "",
                 auth,
-                {"Accept: application/json"},
+                {"Accept: application/json", "X-Altprobe-Probe: " + CObject::probe_name},
                 "application/json",
                 &response)) {
 
@@ -362,13 +362,21 @@ bool Filter::patternsManaged() {
 // ==============================
 // MAIN LOOP
 // ==============================
-bool Filter::Go() {
-    
-    fetchInventory();  // Now fetches full inventory
+std::chrono::seconds Filter::refreshInterval() const {
+    return std::chrono::seconds(
+        proxy_mode == "multi" ? std::min(60, proxy_assignment_max_age_sec / 2) : 60);
+}
 
-    // Interactive access/key changes need prompt propagation; passive
-    // collection keeps the existing, lower-frequency inventory polling.
-    WaitForStop(std::chrono::seconds(60));
+bool Filter::Go() {
+    const auto refreshAt = std::chrono::steady_clock::now() + refreshInterval();
+    fetchInventory();
+    if (proxy_mode != "multi") {
+        WaitForStop(refreshInterval());
+        return source_status;
+    }
+    const auto remaining = refreshAt - std::chrono::steady_clock::now();
+    if (remaining > std::chrono::steady_clock::duration::zero())
+        WaitForStop(std::chrono::duration_cast<std::chrono::milliseconds>(remaining));
 
     return source_status;
 }

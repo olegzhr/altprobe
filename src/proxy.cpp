@@ -18,10 +18,12 @@
 #include <limits>
 #include <algorithm>
 #include <atomic>
+#include <openssl/rand.h>
 #include "helpers.h"
 #include "base64.h"
 #include "filter.h"
 #include "proxy.h"
+#include "metrics.h"
 #include "suricata.h"
 #include "gateway_identity.h"
 #include "logs.h"
@@ -32,6 +34,16 @@
 boost::lockfree::spsc_queue<Http> q_modsec_proxy{LOGS_QUEUE_SIZE};
 boost::lockfree::spsc_queue<string> q_logs_proxy{LOGS_QUEUE_SIZE};
 boost::lockfree::spsc_queue<ApiCounterEvent> q_api_counters_proxy{LOGS_QUEUE_SIZE};
+
+namespace {
+constexpr int readerLeaseMs = 5000;
+constexpr const char* popWithLease = R"redis(
+local owner = redis.call('GET', KEYS[2])
+if owner and owner ~= ARGV[1] then return false end
+redis.call('SET', KEYS[2], ARGV[1], 'PX', ARGV[2])
+return redis.call('LPOP', KEYS[1])
+)redis";
+}
 
 static std::string redactAgentKeys(std::string text) {
     size_t pos = 0;
@@ -82,6 +94,28 @@ bool Proxy::Open() {
     
     } else {
         
+        if (proxy_mode == "multi") {
+            // In multi-mode sources.proxy_redis is the logical list prefix;
+            // every assigned Consumer gets <prefix>:c<id> and the fallback is
+            // <prefix>:unassigned.
+            redis_prefix = redis_key.size() > 5 ? redis_key.substr(5) : "";
+            // The gateway tolerates a trailing separator; the probe must name
+            // the same list family, so normalize it identically.
+            while (!redis_prefix.empty() && redis_prefix.back() == ':') redis_prefix.pop_back();
+            if (redis_prefix.empty() || redis_prefix.size() > 128 ||
+                    redis_prefix.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._:-")
+                        != std::string::npos) {
+                SysLog("[Proxy] multi-mode requires a valid sources.proxy_redis prefix");
+                return source_status = false;
+            }
+            redis_prefix += ":" + proxy_redis_scope;
+            unsigned char random[16];
+            if (RAND_bytes(random, sizeof random) != 1) {
+                SysLog("[Proxy] could not initialize the Redis reader lease");
+                return source_status = false;
+            }
+            reader_token.assign(reinterpret_cast<const char*>(random), sizeof random);
+        }
         if (redis_status && !redis_key.empty()) {
             // A transient outage is retried by the owning worker, including
             // when Redis is unavailable at startup.
@@ -217,8 +251,64 @@ int Proxy::ReadFile() {
     return 0;
 }
 
-bool Proxy::Go(void) {
-    if (!source_status) return false;
+// Multi-mode: consume one list per assigned Consumer. The list set comes from
+// the inventory snapshot, so Alertflex remains the single owner of the
+// assignment; the gateway only knows the logical prefix.
+int Proxy::PopMulti() {
+    std::vector<std::string> keys;
+    const auto assignmentMaxAge = std::chrono::seconds(proxy_assignment_max_age_sec);
+    const auto snapshot = Filter::getInventorySnapshot();
+    if (snapshot &&
+            std::chrono::steady_clock::now() - snapshot->fetchedAt <= assignmentMaxAge) {
+        for (const auto& id : snapshot->proxy_consumers)
+            if (!id.empty()) keys.push_back(redis_prefix + ":c" + id);
+        if (snapshot->proxy_unassigned) keys.push_back(redis_prefix + ":unassigned");
+    }
+    if (keys.empty()) {
+        if (!empty_assignment_logged) {
+            SysLog("[Proxy] multi-mode: no fresh Consumer assignments for this probe");
+            empty_assignment_logged = true;
+        }
+        return -2;
+    }
+    empty_assignment_logged = false;
+    // Rotate the start key so a busy Consumer cannot starve the other lists.
+    for (std::size_t offset = 0; offset < keys.size(); ++offset) {
+        if (std::chrono::steady_clock::now() - snapshot->fetchedAt > assignmentMaxAge) return -2;
+        const auto& key = keys[(key_cursor + offset) % keys.size()];
+        // The hash tag is the complete list key, so both Redis keys share a slot.
+        const auto lease = "altprobe:reader:{" + key + "}";
+        reply = static_cast<redisReply*>(redisCommand(c, "EVAL %s 2 %b %b %b %d", popWithLease,
+            key.data(), key.size(), lease.data(), lease.size(),
+            reader_token.data(), reader_token.size(), readerLeaseMs));
+        if (!reply) {
+            redisFree(c); c = nullptr;
+            redis_retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            return -1;
+        }
+        if (reply->type == REDIS_REPLY_STRING) {
+            key_cursor = (key_cursor + offset + 1) % keys.size();
+            const auto result = ParsJson(2);
+            freeReplyObject(reply);
+            reply = nullptr;
+            return result;
+        }
+        if (reply->type == REDIS_REPLY_ERROR) {
+            SysLog("[Proxy] Redis rejected the multi-mode reader operation");
+            freeReplyObject(reply);
+            reply = nullptr;
+            redisFree(c);
+            c = nullptr;
+            redis_retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            return -1;
+        }
+        freeReplyObject(reply);
+        reply = nullptr;
+    }
+    return -2;
+}
+
+bool Proxy::Go(void) {    if (!source_status) return false;
     
     int res = 0;
     
@@ -248,29 +338,40 @@ bool Proxy::Go(void) {
         }
 
         const auto key = redis_key.substr(5); // Source stores "lpop <literal key>".
-        reply = static_cast<redisReply*>(redisCommand(c, "LPOP %b", key.data(), key.size()));
-        
-        if (!reply) {
-            redisFree(c); c = nullptr;
-            redis_retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
-            WaitForStop(std::chrono::milliseconds(50));
-            return source_status;
-        }
-    
-        if (reply->type == REDIS_REPLY_STRING) {
-            res = ParsJson(2);
+        if (proxy_mode == "multi") {
+            res = PopMulti();
+            if (res <= 0) {
+                // -2: nothing assigned or every list is empty; -1: connection
+                // was lost and is retried by the next iteration.
+                if (res == -1) WaitForStop(std::chrono::milliseconds(50));
+                else usleep(GetGosleepInterval()*60);
+                return source_status;
+            }
         } else {
-            freeReplyObject(reply);
-            reply = NULL;
-            usleep(GetGosleepInterval()*60);
-            return source_status;
+            reply = static_cast<redisReply*>(redisCommand(c, "LPOP %b", key.data(), key.size()));
+
+            if (!reply) {
+                redisFree(c); c = nullptr;
+                redis_retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+                WaitForStop(std::chrono::milliseconds(50));
+                return source_status;
+            }
+
+            if (reply->type == REDIS_REPLY_STRING) {
+                res = ParsJson(2);
+            } else {
+                freeReplyObject(reply);
+                reply = NULL;
+                usleep(GetGosleepInterval()*60);
+                return source_status;
+            }
         }
     }
     
     if (res != 0 ) 
         if (LogProcessingEnabled()) CreateLogRecord();
     
-    if (redis_status == 1) {
+    if (reply != nullptr) {
         freeReplyObject(reply);
         reply = NULL;
     }
@@ -311,8 +412,8 @@ int Proxy::ParsJson (int output_type) {
         ss << fixed_json_report;
         bpt::read_json(ss, pt);
         
-        if (output_type == 1) ctx.host_name = host_name;
-        else ctx.host_name = pt.get<string>("host_name", host_name);
+        if (output_type == 1) ctx.host_name = probe_name;
+        else ctx.host_name = pt.get<string>("host_name", probe_name);
         
         ctx.request_uri = pt.get<string>("request_uri", "");
         ctx.request_id = pt.get<string>("request_id", "");
@@ -780,6 +881,8 @@ void Proxy::CreateLogRecord() {
         bool filter_matched = inventory.matchEndpoint(ctx.http, req_type, ep);
         
         // Check MCP is different from inventory
+        metricsAdd("events");
+        metricsAdd(req_type == TYPE_MCP ? "mcp_events" : (req_type == TYPE_A2A ? "a2a_events" : "http_events"));
         Event e = buildEventFromProxy(ctx);
         if (req_type == TYPE_MCP && e.mcp_method.empty())
             e.mcp_method = inventory.endpointMethodForRequest(ctx.http, req_type);
@@ -937,7 +1040,7 @@ Event Proxy::buildEventFromProxy(const ProxyRecord& ctx) {
     // proxy cannot usually identify the local process, but it can provide full
     // HTTP request/response context, which is where MCP JSON-RPC, prompt
     // injection, and tool-abuse payloads are visible.
-    // e.host_id = host_name;
+    // e.host_id = probe_name;
     e.host_id = ctx.host_name;
     e.authenticated_gateway = ctx.authenticated_gateway;
     e.authenticated_principal = ctx.authenticated_principal;

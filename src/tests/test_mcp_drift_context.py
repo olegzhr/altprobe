@@ -106,7 +106,7 @@ def run_case(binary, directory, last_changed_ms, expect_context):
     env = dict(
         os.environ,
         POLICY_ENABLED="false", TRACE_MODE="off",
-        ALTPROBE_GATEWAY_TYPE="apisix", ALTPROBE_HOST_NAME="probe",
+        ALTPROBE_GATEWAY_TYPE="apisix", ALTPROBE_PROBE_NAME="probe",
         ALTPROBE_ASSET_NAME="gateway", ALTPROBE_PROJECT_ID="project",
         ALTPROBE_MODSEC_RULESET="", ALTPROBE_INT_GUARD=str(Path(__file__).resolve().parents[1] / "etc/int_guard.yaml"),
         ALTPROBE_SBOM_CONFIG=str(sbom),

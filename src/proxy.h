@@ -177,6 +177,13 @@ public:
     }
 private:
     std::chrono::steady_clock::time_point redis_retry_at_{};
+    // Multi-mode: prefix (without the legacy "lpop " marker), a rotating cursor
+    // over the assigned lists and the one-time "no assignment" log guard.
+    std::string redis_prefix;
+    std::string reader_token;
+    std::size_t key_cursor = 0;
+    bool empty_assignment_logged = false;
+    int PopMulti();
     bool connectRedis();
     void releaseResources(); // Called only after the worker has stopped.
 };

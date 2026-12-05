@@ -71,18 +71,23 @@ int main() {
     decodeInventory(mcp_prefix + tool + "]}", "gateway", "project", false, snapshot, managed);
     assert(snapshot.mcp_tools.size() == 1);
     assert(snapshot.mcp_tools[0].createdAtMs == 1000 && snapshot.mcp_tools[0].lastChangedMs == 2000);
-    const std::string mcp_all = R"({"asset":"gateway","projectId":"project","policyTargetVersion":2,"agentAuthVersion":1,"requireAgentKey":true,"endpoints":[],"agents":[],"mcp_tools":[],"mcp_resources":[{"uri":"file:///a","name":"a","createdAt":3000,"lastChanged":4000}],"mcp_prompts":[{"name":"p","createdAt":5000,"lastChanged":6000}]})";
+    const std::string mcp_all = R"({"asset":"gateway","projectId":"project","policyTargetVersion":2,"agentAuthVersion":1,"requireAgentKey":true,"mcpCatalogTimestampFormat":"epoch_ms","endpoints":[],"agents":[],"mcp_tools":[],"mcp_resources":[{"uri":"file:///a","name":"a","createdAt":3000,"lastChanged":4000}],"mcp_prompts":[{"name":"p","createdAt":5000,"lastChanged":6000}]})";
     decodeInventory(mcp_all, "gateway", "project", false, snapshot, managed);
     assert(snapshot.mcp_resources[0].createdAtMs == 3000 && snapshot.mcp_resources[0].lastChangedMs == 4000);
     assert(snapshot.mcp_prompts[0].createdAtMs == 5000 && snapshot.mcp_prompts[0].lastChangedMs == 6000);
-    // A string, a fraction or a negative timestamp is a contract violation,
-    // not an empty value: a wrong type must not silently disable the signal.
+    const std::string legacy_catalog = R"({"asset":"gateway","projectId":"project","policyTargetVersion":2,"agentAuthVersion":1,"requireAgentKey":true,"endpoints":[],"agents":[],"mcp_tools":[{"name":"t","createdAt":"Fri Nov 27 12:00:00 UTC 2026","lastChanged":""}],"mcp_resources":[{"uri":"file:///a","createdAt":""}],"mcp_prompts":[{"name":"p","lastChanged":"Fri Nov 27 12:00:00 UTC 2026"}]})";
+    decodeInventory(legacy_catalog, "gateway", "project", false, snapshot, managed);
+    assert(snapshot.targetDecisionsPresent && snapshot.requireAgentKey);
+    assert(snapshot.mcp_tools[0].createdAtMs == 0 && snapshot.mcp_tools[0].lastChangedMs == 0);
+    assert(snapshot.mcp_resources[0].createdAtMs == 0 && snapshot.mcp_prompts[0].lastChangedMs == 0);
+    // The advertised epoch format still rejects a string or invalid number.
+    const auto epoch_catalog_prefix = R"({"mcpCatalogTimestampFormat":"epoch_ms",)" + mcp_prefix.substr(1);
     for (const auto& bad : {
             std::string(R"({"name":"t","createdAt":1000,"lastChanged":"2026-01-01T00:00:00Z"})"),
             std::string(R"({"name":"t","createdAt":1,"lastChanged":-5})"),
             std::string(R"({"name":"t","createdAt":1,"lastChanged":1.5})")}) {
         bool failed = false;
-        try { decodeInventory(mcp_prefix + bad + "]}", "gateway", "project", false, snapshot, managed); }
+        try { decodeInventory(epoch_catalog_prefix + bad + "]}", "gateway", "project", false, snapshot, managed); }
         catch (const std::exception&) { failed = true; }
         assert(failed);
     }
@@ -150,5 +155,30 @@ int main() {
         old_call.request_body = call.request_body;
         probe.enrich(old_call, true);
         assert(!old_call.mcp_drift_context);
+    }
+
+    // Multi-mode proxy assignment: typed, deduplicated and scoped to one asset.
+    {
+        PolicyInventory assigned;
+        bool managed_assignment = false;
+        const std::string body = prefix + credential +
+            R"(],"proxyConsumers":["7","8"],"proxyUnassigned":true})";
+        decodeInventory(body, "gateway", "project", true, assigned, managed_assignment);
+        assert(assigned.proxy_consumers.size() == 2 && assigned.proxy_consumers[1] == "8");
+        assert(assigned.proxy_unassigned);
+        decodeInventory(prefix + credential + "]}", "gateway", "project", true,
+                        assigned, managed_assignment);
+        assert(assigned.proxy_consumers.empty() && !assigned.proxy_unassigned);
+        for (const auto& invalid : {
+                prefix + credential + R"(],"proxyConsumers":["7","7"]})",
+                prefix + credential + R"(],"proxyConsumers":["07"]})",
+                prefix + credential + R"(],"proxyConsumers":["7a"]})",
+                prefix + credential + R"(],"proxyConsumers":"7"})",
+                prefix + credential + R"(],"proxyConsumers":["7"],"proxyUnassigned":"true"})"}) {
+            bool failed = false;
+            try { decodeInventory(invalid, "gateway", "project", true, assigned, managed_assignment); }
+            catch (const std::exception&) { failed = true; }
+            assert(failed);
+        }
     }
 }

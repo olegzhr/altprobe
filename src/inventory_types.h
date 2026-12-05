@@ -223,6 +223,10 @@ struct PolicyInventory {
     vector<McpResource> mcp_resources;
     vector<McpPrompt> mcp_prompts;
     vector<TracePattern> patterns;
+    // Multi-mode proxy log: consumers assigned to this probe (each gets its own
+    // Redis list) and whether this probe owns the unassigned fallback list.
+    vector<string> proxy_consumers;
+    bool proxy_unassigned = false;
     uint64_t version = 0;
     std::chrono::steady_clock::time_point fetchedAt{};
 };

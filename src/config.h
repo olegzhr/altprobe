@@ -153,7 +153,20 @@ public:
         return default_value;
     }
 
-    // Check if config was loaded successfully
+    // Fail explicitly when dpkg preserved a config that uses retired sink keys.
+    void validateSinkNames() const {
+        const auto sinks = root["sinks"];
+        if (!sinks || !sinks.IsMap()) return;
+        for (const auto& entry : sinks) {
+            if (!entry.first.IsScalar()) continue;
+            const auto key = entry.first.Scalar();
+            if (key.rfind("af_", 0) == 0 || key.rfind("os_", 0) == 0)
+                throw std::runtime_error("config: obsolete sinks." + key +
+                    "; migrate af_* to alertflex_* and os_* to opensearch_* (see README)");
+        }
+    }
+
+    // Check if config was loaded successfully.
     bool isValid() const {
         return root.IsDefined() && root.IsMap();
     }

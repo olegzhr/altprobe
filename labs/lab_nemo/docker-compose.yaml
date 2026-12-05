@@ -139,7 +139,7 @@ services:
     image: altprobe-lab-nemo:local
     environment:
       - ALTPROBE_ASSET_NAME=nemo-gateway
-      - ALTPROBE_HOST_NAME=nemo-gateway
+      - ALTPROBE_PROBE_NAME=nemo-gateway
       - ALTPROBE_PROJECT_ID=demo-project
       - ALTPROBE_LOG_DEBUG=true
       - ALTPROBE_GATEWAY_TYPE=apisix

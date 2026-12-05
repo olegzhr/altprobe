@@ -13,10 +13,10 @@ altprobe:
   gateway_type: apisix  # ALTPROBE_GATEWAY_TYPE; telemetry identity namespace
   # Asset name reported to Alertflex and compared with inventory records.
   asset_name: "altprobe"                    # ALTPROBE_ASSET_NAME
-  # Stable probe identity used for agent bindings, correlation and identity
-  # checks. Keep it unchanged across restarts; renaming may require updating
-  # bindings in Alertflex.
-  host_name: "altprobe"                     # ALTPROBE_HOST_NAME
+  # Probe identity used for assignment (agents.probe_name,
+  # assets.unassigned_probe), metrics probe_id and the inventory header.
+  # Keep it stable across restarts.
+  probe_name: "altprobe"                    # ALTPROBE_PROBE_NAME
   # Alertflex project scope. When set, it is appended to OpenSearch index names
   # after the OCSF class (ocsf-...-<project_id>-<date>) and stamped into OCSF
   # metadata for tenant isolation. Normalized to lowercase [a-z0-9_-],
@@ -31,6 +31,9 @@ altprobe:
   #   off      - stop new collection and matching; already queued exports drain
   # The legacy altprobe.trace_enabled flag is read only when trace_mode is
   # absent, so prefer this key.
+  # Probe metrics heartbeat interval in seconds. 0 disables metrics.
+  # The sample is posted to Alertflex POST /api/v1/metrics.
+  metrics_interval: 60                       # ALTPROBE_METRICS_INTERVAL
   trace_mode: internal                      # TRACE_MODE
 
 guardrails:
@@ -187,6 +190,12 @@ sources:
 
   # Proxy gateway logs (APISIX, Envoy, Kong, Traefik, Higress).
   proxy_log: ""                        # SOURCES_PROXY_LOG, e.g. /var/log/nginx/access.log
+  # single: one literal list, as before. multi: proxy_redis is the logical list
+  # prefix; this probe consumes <prefix>:<scope>:c<consumerId> for the Consumers
+  # assigned to it in Alertflex plus <prefix>:<scope>:unassigned when it owns the fallback.
+  proxy_mode: single                   # SOURCES_PROXY_MODE: single | multi
+  proxy_redis_scope: ""                # SOURCES_PROXY_REDIS_SCOPE: unique per project/asset in multi
+  proxy_assignment_max_age_sec: 75     # SOURCES_PROXY_ASSIGNMENT_MAX_AGE_SEC: stop reading when the snapshot is older (10..3600)
   proxy_redis: ""                      # SOURCES_PROXY_REDIS, e.g. log_proxy
 
   # Suricata EVE JSON (DNS, TLS, flows and HTTP).

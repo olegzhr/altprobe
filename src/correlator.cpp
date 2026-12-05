@@ -16,6 +16,7 @@
 #include <boost/uuid/uuid_generators.hpp>
 #include <boost/uuid/uuid_io.hpp>
 #include "correlator.h"
+#include "metrics.h"
 #include "helpers.h"
 #include "mitre.h"
 #include "filter.h"
@@ -222,6 +223,7 @@ bool Correlator::Go() {
         if (event.ts > now + 60000 || now - event.ts > secondsToMillis(CObject::entity_ttl, 90)) return;
 
         processed_events++;
+        metricsAdd("correlated_events");
         auto k = resolveKey(event);
         auto& window = state[k];
 
@@ -241,6 +243,7 @@ bool Correlator::Go() {
         // Emit only meaningful detections
         if (r >= HIGH && shouldEmit(k, event.ts, r, threat_mask)) {
             if (emitFinding(k, f, score, r, event)) {
+                metricsAdd("findings");
                 markEmit(k, event.ts, r, threat_mask);
             }
         }
@@ -818,7 +821,7 @@ bool Correlator::emitFinding(
             incident.body = "{\"schema_version\":\"1.0\",\"incident_id\":\"" + incident_id +
                 "\",\"project_id\":\"" + jsonEscape(project_id) +
                 "\",\"probe\":{\"asset_name\":\"" + jsonEscape(asset_name) +
-                "\",\"hostname\":\"" + jsonEscape(host_name) + "\"},\"finding\":" + json + "}";
+                "\",\"hostname\":\"" + jsonEscape(probe_name) + "\"},\"finding\":" + json + "}";
             if (incident.body.size() <= 262144) queued = q_finding_incident.push(incident);
             if (!queued) SysLog((char*)"[Correlator] incident not queued: incident queue full or payload exceeds 256 KiB");
         }

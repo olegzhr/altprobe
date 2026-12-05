@@ -162,6 +162,30 @@ incident API when `sinks.alertflex.incident_enabled` is set. Alertflex is not a
 log sink: it receives inventory and API counters, incidents and
 Alertflex-triggered traces.
 
+### Multiple Altprobe instances
+
+Correlation is per `consumer:<rec_id>`, so two Altprobe processes must never
+consume the same Consumer's events. Set `sources.proxy_mode: multi`
+(`SOURCES_PROXY_MODE=multi`) and match `sources.proxy_redis` and
+`sources.proxy_redis_scope` to APISIX `redis_key_prefix` and `redis_key_scope`.
+Give each process a distinct `altprobe.probe_name` (`ALTPROBE_PROBE_NAME`); it
+is the value used for assignment and metrics.
+Use one scope per project and asset, shared by its gateways and probes. The
+logger writes `<prefix>:<scope>:c<consumerId>` and
+`<prefix>:<scope>:unassigned`. Each probe uses its inventory assignment
+and acquires an exclusive five-second Redis lease atomically with the pop.
+An inventory older than `sources.proxy_assignment_max_age_sec` (10–3600,
+default 75; `SOURCES_PROXY_ASSIGNMENT_MAX_AGE_SEC`) stops queue reads. Multi-mode
+refreshes inventory at half that limit, capped at 60 seconds. The Redis ACL for the
+probe needs `EVAL`, `GET`, `SET` and `LPOP` on the lists and their lease keys
+(`altprobe:reader:{<list key>}`). Assignment lives in Alertflex
+(`agents.probe_name`, API `PUT /api/v1/inventory/{asset}/probe-assignment`).
+`single` keeps the legacy literal list.
+
+Existing multi-mode deployments should drain their old lists before switching
+both configurations to the scoped keys. A new owner builds its correlation
+window from the events it consumes. Existing windows live in the old process.
+
 ## Sink configuration
 
 | Sink | Protocol | Configuration | Streams and delivery |
@@ -270,6 +294,15 @@ curl -fsSLO "$base/SHA256SUMS"
 sha256sum -c SHA256SUMS --ignore-missing
 sudo apt-get install -y ./altprobe_1.0.2_amd64.deb
 ```
+
+When upgrading an installation with a customized `/etc/altprobe/altprobe.yaml`,
+dpkg can keep that file. Before starting the updated collector, rename
+`sinks.af_*` to `sinks.alertflex_*` and `sinks.os_*` to `sinks.opensearch_*`,
+keeping the configured values. For example, `af_url` becomes `alertflex_url`
+and `os_types` becomes `opensearch_types`. In environment mode, rename the
+`SINKS_AF_*` and `SINKS_OS_*` variables to `SINKS_ALERTFLEX_*` and
+`SINKS_OPENSEARCH_*`, respectively. Use `SINKS_ALERTFLEX_INCIDENT_URL` for a
+separate Incident API base. Altprobe reports obsolete sink names at startup.
 
 The same files can be fetched through the helper, which verifies every asset and
 writes the digest into the image receipt:

@@ -154,7 +154,7 @@ services:
     restart: unless-stopped
     environment:
       ALTPROBE_ASSET_NAME: altprobe-traefik-lab
-      ALTPROBE_HOST_NAME: altprobe-traefik-lab
+      ALTPROBE_PROBE_NAME: altprobe-traefik-lab
       ALTPROBE_PROJECT_ID: demo-project
       ALTPROBE_LOG_DEBUG: 'true'
       ALTPROBE_MODSEC_RULESET: /etc/altprobe/coreruleset
@@ -212,7 +212,7 @@ services:
     - native-trace-spool:/var/lib/altprobe
     environment:
       ALTPROBE_ASSET_NAME: traefik-native
-      ALTPROBE_HOST_NAME: traefik-native
+      ALTPROBE_PROBE_NAME: traefik-native
       ALTPROBE_PROJECT_ID: demo-project
       ALTPROBE_LOG_DEBUG: 'false'
       TRACE_MODE: external

@@ -21,7 +21,7 @@
 int main() {
     CObject::opensearch_enable = CObject::alertflex_enable = CObject::log_debug = false;
     CObject::detection_enabled = true;
-    CObject::host_name = "probe-config";
+    CObject::probe_name = "probe-config";
     CObject::waf_status = true;
     CObject::ext_guard_enabled = false;
     CObject::gateway_type = "higress";

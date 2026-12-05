@@ -78,7 +78,7 @@ struct TraceIntegrationTest {
 };
 struct InventoryIntegrationTest { static bool fetch(Filter& f){return f.fetchInventory();} };
 int main(){
-    CObject::run_mode=2;CObject::stopping=false;CObject::project_id="trace-test";CObject::asset_name="test-asset";CObject::host_name="test-host";
+    CObject::run_mode=2;CObject::stopping=false;CObject::project_id="trace-test";CObject::asset_name="test-asset";CObject::probe_name="test-host";
     auto base="/tmp/altprobe-trace-test-"+std::to_string(getpid());env("SINKS_TRACE_SPOOL_DIR",base);env("SINKS_TRACE_TIMEOUT_MS","500");
     env("TRACE_MODE","internal");env("SINKS_OPENSEARCH_TYPES","OCSF,HTTP,OTEL");config();
     Peer os,af,gl;CObject::opensearch_url=os.url();CObject::alertflex_url=af.url()+"/api/v1";CObject::alertflex_key="token";CObject::opensearch_user="user";CObject::opensearch_pwd="password";CObject::alertflex_enable=CObject::opensearch_enable=true;

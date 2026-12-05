@@ -66,6 +66,7 @@ public:
     static bool patternsManaged();
 
 private:
+    std::chrono::seconds refreshInterval() const;
     bool fetchInventory();
 
     // ---- HTTP METHOD ----

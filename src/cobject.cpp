@@ -87,7 +87,7 @@ bool CObject::cobject_config_flag = false;
 
 // altprobe
 string CObject::asset_name = "";
-string CObject::host_name = "";
+string CObject::probe_name = "";
 bool CObject::log_debug = false;
 int CObject::run_mode = 0;
 bool CObject::waf_status = true;
@@ -162,13 +162,19 @@ int CObject::gosleep_interval = 1000;
 bool CObject::GetConfig(int mode) {
     
     if (!cobject_config_flag) {
-        cobject_config_flag = true;
-        
         run_mode = mode;
                 
         try {
             if (run_mode == 2) {
                 // Read from environment variables (environment mode)
+                for (const char* key : {
+                        "SINKS_AF_URL", "SINKS_AF_KEY", "SINKS_AF_TLS_VERIFY", "SINKS_AF_TLS_CA_FILE",
+                        "SINKS_OS_URL", "SINKS_OS_USER", "SINKS_OS_PWD", "SINKS_OS_TLS_VERIFY",
+                        "SINKS_OS_TLS_CA_FILE", "SINKS_OS_TYPES"}) {
+                    if (getenv(key))
+                        throw std::runtime_error(std::string("config: obsolete ") + key +
+                            "; migrate SINKS_AF_* to SINKS_ALERTFLEX_* and SINKS_OS_* to SINKS_OPENSEARCH_* (see README)");
+                }
                 const char* env_val = nullptr;
                 
                 // Collector parameters
@@ -180,9 +186,15 @@ bool CObject::GetConfig(int mode) {
                 asset_name = env_val ? env_val : "altprobe";
                 if (log_debug) printf("altprobe.asset_name: %s\n", (char*) asset_name.c_str());
                 
-                env_val = getenv("ALTPROBE_HOST_NAME");
-                host_name = env_val ? env_val : "altprobe";
-                if (log_debug) printf("altprobe.host_name: %s\n", (char*) host_name.c_str());
+                env_val = getenv("ALTPROBE_PROBE_NAME");
+                probe_name = env_val ? env_val : "altprobe";
+                if (log_debug) printf("altprobe.probe_name: %s\n", (char*) probe_name.c_str());
+
+                env_val = getenv("ALTPROBE_METRICS_INTERVAL");
+                if (env_val) metrics_interval_sec = atoi(env_val);
+                if (metrics_interval_sec != 0 && (metrics_interval_sec < 10 || metrics_interval_sec > 3600))
+                    throw std::runtime_error("ALTPROBE_METRICS_INTERVAL must be 0 or 10..3600");
+                if (log_debug) printf("altprobe.metrics_interval: %d\n", metrics_interval_sec);
 
                 env_val = getenv("ALTPROBE_PROJECT_ID");
                 {
@@ -262,7 +274,7 @@ bool CObject::GetConfig(int mode) {
                 env_val = getenv("SINKS_ALERTFLEX_KEY");
                 alertflex_key = env_val ? env_val : "";
                 
-                if (alertflex_url.empty() || alertflex_key.empty()) alertflex_enable = false;
+                alertflex_enable = !alertflex_url.empty() && !alertflex_key.empty();
                 if (log_debug) printf("sinks.alertflex_enabled: %s", alertflex_enable ? "true\n" : "false\n");
                 
                 env_val = getenv("SINKS_OPENSEARCH_URL");
@@ -283,7 +295,7 @@ bool CObject::GetConfig(int mode) {
                 opensearch_pwd = env_val ? env_val : "";
                 if (log_debug) printf("sinks.opensearch_pwd: %s\n", opensearch_pwd.empty() ? "[not configured]" : "[configured]");
                 
-                if (opensearch_url.empty() || opensearch_user.empty() || opensearch_pwd.empty())  opensearch_enable = false;
+                opensearch_enable = !opensearch_url.empty() && !opensearch_user.empty() && !opensearch_pwd.empty();
                 if (log_debug) printf("sinks.opensearch_enabled: %s", opensearch_enable ? "true\n" : "false\n");
 
                 env_val = getenv("SINKS_SPLUNK_URL");
@@ -360,6 +372,7 @@ bool CObject::GetConfig(int mode) {
                     SysLog("config error: cannot load configuration file");
                     return false;
                 }
+                config.validateSinkNames();
                 
                 // Read altprobe section
                 log_debug = config.getBool("altprobe", "log_debug", false);
@@ -369,9 +382,9 @@ bool CObject::GetConfig(int mode) {
                 if (asset_name.empty()) asset_name = "altprobe";
                 if (log_debug) printf("altprobe.asset_name: %s\n", (char*) asset_name.c_str());
                 
-                host_name = config.getString("altprobe", "host_name");
-                if (host_name.empty()) host_name = "altprobe";
-                if (log_debug) printf("altprobe.host_name: %s\n", (char*) host_name.c_str());
+                probe_name = config.getString("altprobe", "probe_name");
+                if (probe_name.empty()) probe_name = "altprobe";
+                if (log_debug) printf("altprobe.probe_name: %s\n", (char*) probe_name.c_str());
                 
                 
                 int_guard_path = config.getNestedString({"guardrails", "int_guard"}, "/etc/altprobe/int_guard.yaml");
@@ -414,6 +427,11 @@ bool CObject::GetConfig(int mode) {
                 }
 
                 // Read trace flag from the main collector section
+                metrics_interval_sec = config.getIntStrict("altprobe", "metrics_interval", 60);
+                if (metrics_interval_sec != 0 && (metrics_interval_sec < 10 || metrics_interval_sec > 3600))
+                    throw std::runtime_error("altprobe.metrics_interval must be 0 or 10..3600");
+                if (log_debug) printf("altprobe.metrics_interval: %d\n", metrics_interval_sec);
+
                 trace_enabled = config.getBool("altprobe", "trace_enabled", true);
                 if (log_debug) printf("altprobe.trace_enabled: %s", trace_enabled ? "true\n" : "false\n");
 
@@ -423,7 +441,7 @@ bool CObject::GetConfig(int mode) {
                 alertflex_tls_ca_file = config.getString("sinks", "alertflex_tls_ca_file", "");
                 if (log_debug) printf("sinks.alertflex_url: %s\n", (char*) alertflex_url.c_str());
                 alertflex_key = config.getString("sinks", "alertflex_key");
-                if (alertflex_url.empty() || alertflex_key.empty()) alertflex_enable = false;
+                alertflex_enable = !alertflex_url.empty() && !alertflex_key.empty();
                 if (log_debug) printf("sinks.alertflex_enabled: %s", alertflex_enable ? "true\n" : "false\n");
                 
                 opensearch_url = config.getString("sinks", "opensearch_url");
@@ -434,7 +452,7 @@ bool CObject::GetConfig(int mode) {
                 if (log_debug) printf("sinks.opensearch_user: %s\n", (char*) opensearch_user.c_str());
                 opensearch_pwd = config.getString("sinks", "opensearch_pwd");
                 if (log_debug) printf("sinks.opensearch_pwd: %s\n", opensearch_pwd.empty() ? "[not configured]" : "[configured]");
-                if (opensearch_url.empty() || opensearch_user.empty() || opensearch_pwd.empty())  opensearch_enable = false;
+                opensearch_enable = !opensearch_url.empty() && !opensearch_user.empty() && !opensearch_pwd.empty();
                 if (log_debug) printf("sinks.opensearch_enabled: %s", opensearch_enable ? "true\n" : "false\n");
 
                 splunk_url = config.getString("sinks", "splunk_url", "");
@@ -490,6 +508,7 @@ bool CObject::GetConfig(int mode) {
         std::string policy_error;
         if (!loadCollectorSettings(run_mode, policy_error)) { SysLog(const_cast<char*>(policy_error.c_str())); return false; }
         if (!loadTraceConfig(run_mode, policy_error)) { SysLog(const_cast<char*>(policy_error.c_str())); return false; }
+        cobject_config_flag = true;
     }
     
     return true;

@@ -173,7 +173,7 @@ services:
     image: altprobe-lab-suricata:local
     environment:
       - ALTPROBE_ASSET_NAME=suricata-node
-      - ALTPROBE_HOST_NAME=suricata-node
+      - ALTPROBE_PROBE_NAME=suricata-node
       - ALTPROBE_PROJECT_ID=demo-project
       - ALTPROBE_LOG_DEBUG=false
       - SOURCES_REDIS_HOST=redis

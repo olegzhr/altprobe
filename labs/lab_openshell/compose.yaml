@@ -105,7 +105,7 @@ services:
         CRS: 'false'
     environment:
       ALTPROBE_ASSET_NAME: openshell-lab
-      ALTPROBE_HOST_NAME: openshell-sandbox
+      ALTPROBE_PROBE_NAME: openshell-sandbox
       ALTPROBE_PROJECT_ID: openshell-lab
       ALTPROBE_LOG_DEBUG: 'true'
       SOURCES_REDIS_HOST: redis
