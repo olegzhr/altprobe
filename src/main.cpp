@@ -32,6 +32,7 @@
 #include "trace_delivery.h"
 #include "otlp_receiver.h"
 #include "openshell.h"
+#include "metrics.h"
 
 /* ================================================================
  * Global module instances
@@ -53,9 +54,9 @@ OtlpReceiver otlp_receiver;
  * Thread handles + creation flags (pthread_t is opaque!)
  * ================================================================ */
 
-static pthread_t th_suricata, th_openshell, th_proxy, th_modsec, th_correlator, th_incident, th_filter, th_logs, th_scanner, th_trace;
+static pthread_t th_suricata, th_openshell, th_proxy, th_modsec, th_correlator, th_incident, th_filter, th_logs, th_scanner, th_trace, th_metrics;
 
-static int f_suricata = 0, f_openshell = 0, f_proxy = 0, f_modsec = 0, f_correlator = 0, f_incident = 0, f_filter = 0, f_logs = 0, f_scanner = 0, f_trace = 0;
+static int f_suricata = 0, f_openshell = 0, f_proxy = 0, f_modsec = 0, f_correlator = 0, f_incident = 0, f_filter = 0, f_logs = 0, f_scanner = 0, f_trace = 0, f_metrics = 0;
 
 /* ================================================================
  * Generic worker thread template
@@ -82,6 +83,7 @@ DEFINE_THREAD(filter,       filter)
 DEFINE_THREAD(logs, logs)
 DEFINE_THREAD(scanner, scanner)
 DEFINE_THREAD(trace, trace)
+DEFINE_THREAD(metrics, metrics)
 static pthread_t th_ollama_guard, th_nemo_guard;
 static int f_ollama_guard = 0, f_nemo_guard = 0;
 DEFINE_THREAD(ollama_guard, ollamaGuard)
@@ -100,7 +102,7 @@ static bool DeliveryFailed() {
 }
 
 static bool LoadConfig(int run_mode) {
-    
+
     if (!proxy.GetConfig(run_mode)) return false;
     if (!suricata.GetConfig(run_mode)) return false;
     if (!openshell.GetConfig(run_mode)) return false;
@@ -110,11 +112,11 @@ static bool LoadConfig(int run_mode) {
 
     if (!correlator.GetConfig(run_mode)) return false;
     if (!incident.GetConfig(run_mode)) return false;
-    
+
     if (!filter.GetConfig(run_mode)) return false;
-    
+
     if (!logs.GetConfig(run_mode)) return false;
-    
+
     if (!scanner.GetConfig(run_mode)) return false;
 
     if (!trace.GetConfig(run_mode)) return false;
@@ -123,7 +125,7 @@ static bool LoadConfig(int run_mode) {
     loadIntGuardRules(CObject::int_guard_path);
     if (!ollamaGuard.GetConfig(run_mode) || !nemoGuard.GetConfig(run_mode)) return false;
     CObject::ext_guard_enabled = ollamaGuard.Enabled() || nemoGuard.Enabled();
-    
+
     return true;
 }
 
@@ -180,14 +182,19 @@ static bool InitThreads() {
     if (filter.GetStatus() && filter.Open())
         if (!pthread_create(&th_filter, NULL, thread_filter, NULL))
             f_filter = 1;
-    
+
     if (logs.GetStatus() && logs.Open())
         if (!pthread_create(&th_logs, NULL, thread_logs, NULL))
             f_logs = 1;
-    
+
     if (scanner.GetStatus() && scanner.Open())
         if (!pthread_create(&th_scanner, NULL, thread_scanner, NULL))
             f_scanner = 1;
+
+    if (metrics.Open()) {
+        if (!pthread_create(&th_metrics, NULL, thread_metrics, NULL)) f_metrics = 1;
+        else metrics.Close();
+    }
 
     if (trace.GetStatus() && trace.Open())
         if (!pthread_create(&th_trace, NULL, thread_trace, NULL))
@@ -228,6 +235,7 @@ static void KillThreads(void) {
     logs.Close();
     scanner.Close();
     trace.Close();
+    metrics.Close();
 
     stop_thread(th_ollama_guard, f_ollama_guard, "ollama-guard");
     stop_thread(th_nemo_guard, f_nemo_guard, "nemo-guard");
@@ -235,6 +243,7 @@ static void KillThreads(void) {
     stop_thread(th_filter,      f_filter,        "filter");
     stop_thread(th_scanner,     f_scanner,       "scanner");
     stop_thread(th_trace,       f_trace,         "trace");
+    stop_thread(th_metrics,     f_metrics,       "metrics");
     stop_thread(th_otlp_receiver, f_otlp_receiver, "otlp-receiver");
     traceDelivery.Close();
     stop_thread(th_trace_delivery, f_trace_delivery, "trace-delivery");
@@ -261,9 +270,9 @@ static void cleanup(void) {
 
 int start(pid_t pid) {
     int ret;
-    
+
     if (!LoadConfig(0)) return 1;
-    
+
     int startup_timer = STARTUP_TIMER;
         
     /* Prepare for return value passing from the initialization procedure of the daemon process */
@@ -383,7 +392,7 @@ int start(pid_t pid) {
         cleanup();
         if (delivery_failed) return 1;
     }
-    
+
     return 0;
 }
 
@@ -395,58 +404,58 @@ static void sigHandler (int signo) {
 }
 
 int run(int run_mode) {
-    
+
     if (run_mode == 2) {
         setvbuf(stdout, NULL, _IONBF, 0);
         setvbuf(stderr, NULL, _IONBF, 0);
     }
-    
+
     if (!LoadConfig(run_mode)) {
         fprintf(stderr, "Error: Failed to load configuration\n");
         return 1;
     }
-    
+
     pid_t pid = getpid();
-    
+
     if (!InitThreads()) {
         fprintf(stderr, "Error: Failed to initialize threads\n");
         KillThreads();
         return 1;
     }
-    
+
     if (run_mode == 1) {
         printf("Info: Altprobe in foreground mode started (PID: %d)\n", pid);
         printf("Info: Press Ctrl+C to stop\n");
     } else {
         printf("Info: Altprobe in docker mode started (PID: %d)\n", pid);
     }
-    
+
     struct sigaction sa;
     sa.sa_handler = sigHandler;
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = 0;
-    
+
     if (sigaction(SIGINT, &sa, NULL) == -1) {
         fprintf(stderr, "Error: Cannot set SIGINT handler: %s\n", strerror(errno));
         KillThreads();
         return 1;
     }
-    
+
     if (sigaction(SIGTERM, &sa, NULL) == -1) {
         fprintf(stderr, "Error: Cannot set SIGTERM handler: %s\n", strerror(errno));
         KillThreads();
         return 1;
     }
-    
+
     if (sigaction(SIGQUIT, &sa, NULL) == -1) {
         fprintf(stderr, "Error: Cannot set SIGQUIT handler: %s\n", strerror(errno));
         KillThreads();
         return 1;
     }
-    
+
     // Ignore SIGHUP
     signal(SIGHUP, SIG_IGN);
-    
+
     // Wait for signal using select (more reliable than nanosleep)
     while (!signal_received && !DeliveryFailed()) {
         struct timeval tv;
@@ -460,11 +469,11 @@ int run(int run_mode) {
             if (signal_received) break;
         }
     }
-    
+
     bool delivery_failed = DeliveryFailed();
     printf("Info: Stopping all threads...\n");
     KillThreads();
-    
+
     printf("Info: Altprobe foreground mode stopped\n");
     return delivery_failed ? 1 : 0;
 }
@@ -472,7 +481,7 @@ int run(int run_mode) {
 int main(int argc, char *argv[]) {
     pid_t pid;
     int ret;
-    
+
     /* Reset signal handlers */
     if (daemon_reset_sigs(-1) < 0) {
         daemon_log(LOG_ERR, "Error: failed to reset all signal handlers: %s", strerror(errno));
@@ -487,7 +496,7 @@ int main(int argc, char *argv[]) {
 
     /* Set indetification string for the daemon for both syslog and PID file */
     daemon_pid_file_ident = daemon_log_ident = daemon_ident_from_argv0(argv[0]);
-    
+
     /* Check if we are called with parameters */
     if (argc == 2) {
         if (!strcmp(argv[1], "start")) {
@@ -525,7 +534,7 @@ int main(int argc, char *argv[]) {
             return 0;
         }
     }
-    
+
     printf( "Usage: altprobe {start|run|docker|status|stop}\n");
     return 0;
 }

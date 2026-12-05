@@ -63,6 +63,7 @@ set(ALTPROBE_SOURCES
     incident.cpp
     inventory.cpp
     logs.cpp
+    metrics.cpp
     mitre.cpp
     ids_source.cpp
     openshell.cpp

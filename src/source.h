@@ -42,6 +42,12 @@ public:
     }
     bool redis_status;       // Redis connection status
     string redis_key;        // Redis key for this source
+    // Proxy log only: "single" consumes one literal list (legacy), "multi"
+    // consumes one list per assigned Consumer plus the fallback list.
+    string proxy_mode = "single";
+    string proxy_redis_scope;
+    // Stop consuming when the inventory assignment snapshot is older than this.
+    int proxy_assignment_max_age_sec = 75;
     string config_key;       // Configuration key name
     string env_key;          // Environment variable key name
     

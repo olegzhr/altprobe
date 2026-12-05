@@ -14,6 +14,7 @@
  */
 
 #include "incident.h"
+#include "metrics.h"
 #include "http_io.h"
 #include "bounded_json.h"
 #include <filesystem>
@@ -211,7 +212,7 @@ void Incident::deliver(Pending& pending, bool& finished) {
     const std::string file = pending.incident.id + ".json";
     if (accepted && !unlinkat(directory_, file.c_str(), 0)) {
         fsync(directory_); --records_; ids_.erase(pending.incident.id); finished = true;
-        report(("[Incident] incident=" + pending.incident.id + " acknowledged by Alertflex").c_str());
+        metricsAdd("incidents"); report(("[Incident] incident=" + pending.incident.id + " acknowledged by Alertflex").c_str());
     } else if (permanent) {
         const std::string rejected = pending.incident.id + ".rejected";
         if (!renameat(directory_, file.c_str(), directory_, rejected.c_str())) {
@@ -222,7 +223,7 @@ void Incident::deliver(Pending& pending, bool& finished) {
     if (!finished) {
         pending.attempts = std::min(20u, pending.attempts + 1);
         static thread_local std::mt19937 random(std::random_device{}());
-        unsigned delay = std::min(300u, 1u << std::min(8u, pending.attempts - 1));
+        metricsAdd("incident_errors"); unsigned delay = std::min(300u, 1u << std::min(8u, pending.attempts - 1));
         unsigned jitter = std::uniform_int_distribution<unsigned>(0, delay * 250)(random);
         pending.due = std::chrono::steady_clock::now() + std::chrono::seconds(std::max(delay, retryAfter)) + std::chrono::milliseconds(jitter);
         report(("[Incident] incident=" + pending.incident.id + " HTTP=" + std::to_string(httpStatus) + " attempt=" + std::to_string(pending.attempts) + " not acknowledged; retained for retry").c_str());

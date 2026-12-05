@@ -29,7 +29,8 @@ public:
     
     // altprobe
     static string asset_name;
-    static string host_name;
+    // Probe identity used for assignment, metrics and the inventory header.
+    static string probe_name;
     static bool log_debug;
     static int run_mode;
     static bool waf_status;
@@ -53,6 +54,7 @@ public:
     // Seconds during which a call to an MCP object whose catalog entry was
     // created or changed is weighted as drift context. 0 disables the signal.
     inline static int mcp_drift_window_sec = 1800;
+    inline static int metrics_interval_sec = 60;
 
     // trace
     static bool trace_enabled;   // collect per-agent chains and match patterns

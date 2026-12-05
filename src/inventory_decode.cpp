@@ -31,12 +31,12 @@ static std::string lowerCopy(const std::string& value) {
     });
     return out;
 }
-// Alertflex publishes MCP catalog timestamps as epoch milliseconds. A string,
-// a negative value or a fraction is a contract violation, not a zero: a wrong
-// type must not silently disable drift-context scoring.
-static int64_t timestampMs(const Json& object, const std::string& field) {
+static int64_t timestampMs(const Json& object, const std::string& field, bool legacy_format) {
     auto value = object.get(field);
     if (!value || value->kind == 'n') return 0;
+    // Older WARs publish Date.toString() and empty strings. Keep the catalog
+    // and policy usable during rollout without deriving an age from those dates.
+    if (legacy_format && value->kind == 's') return 0;
     if (value->kind != 'd' || value->text.empty())
         throw std::runtime_error("invalid MCP " + field);
     int64_t ms = 0;
@@ -65,6 +65,10 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
         Json typed_inventory;
         if (!parseBoundedJson(response, typed_inventory, 4194304, 65536) || typed_inventory.kind != 'o')
             throw std::runtime_error("invalid or oversized inventory JSON");
+        const auto* timestamp_format = typed_inventory.get("mcpCatalogTimestampFormat");
+        if (timestamp_format && (timestamp_format->kind != 's' || timestamp_format->text != "epoch_ms"))
+            throw std::runtime_error("invalid MCP catalog timestamp format");
+        const bool legacy_timestamp_format = timestamp_format == nullptr;
         auto validate_objects = [&](const std::string& key, const std::string& identity,
                                     const std::vector<std::string>& fields) {
             auto objects = typed_inventory.get(key);
@@ -77,11 +81,6 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
                     auto value = entry.second.get(field);
                     if (value && value->kind != 's')
                         throw std::runtime_error("invalid " + key + " " + field);
-                }
-                for (const auto& field : {"createdAt", "lastChanged"}) {
-                    auto value = entry.second.get(field);
-                    if (value && value->kind != 'd' && value->kind != 'n')
-                        throw std::runtime_error("invalid " + key + " " + field + " (epoch milliseconds required)");
                 }
             }
         };
@@ -270,6 +269,26 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
             }
         }
 
+        // ===== PARSE MULTI-MODE PROXY ASSIGNMENT =====
+        if (auto consumers = typed_inventory.get("proxyConsumers")) {
+            if (consumers->kind != 'a') throw std::runtime_error("proxyConsumers must be an array");
+            std::set<std::string> seen;
+            for (const auto& entry : consumers->children) {
+                const Json& value = entry.second;
+                std::string id;
+                if (value.kind == 's' || value.kind == 'd') id = value.text;
+                if (id.empty() || id.size() > 19 || id.front() == '0' ||
+                        id.find_first_not_of("0123456789") != std::string::npos ||
+                        !seen.insert(id).second)
+                    throw std::runtime_error("invalid proxy consumer id");
+                new_inventory.proxy_consumers.push_back(std::move(id));
+            }
+        }
+        if (auto unassigned = typed_inventory.get("proxyUnassigned")) {
+            if (unassigned->kind != 'b') throw std::runtime_error("proxyUnassigned must be a boolean");
+            new_inventory.proxy_unassigned = unassigned->text == "true";
+        }
+
         // ===== PARSE CONSUMER GROUPS =====
         if (auto groups = typed_inventory.get("consumerGroups")) {
             if (groups->kind != 'a') throw std::runtime_error("consumerGroups must be an array");
@@ -407,8 +426,8 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
                 if (typed_tools && typed_tools->kind == 'a' &&
                     new_inventory.mcp_tools.size() < typed_tools->children.size()) {
                     const auto& typed_tool = typed_tools->children[new_inventory.mcp_tools.size()].second;
-                    tool.createdAtMs = timestampMs(typed_tool, "createdAt");
-                    tool.lastChangedMs = timestampMs(typed_tool, "lastChanged");
+                    tool.createdAtMs = timestampMs(typed_tool, "createdAt", legacy_timestamp_format);
+                    tool.lastChangedMs = timestampMs(typed_tool, "lastChanged", legacy_timestamp_format);
                     tool.hasDescription = typed_tool.get("description") != nullptr;
                     auto schema = typed_tool.get("inputSchema");
                     if (schema) {
@@ -458,8 +477,8 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
                 if (typed_resources && typed_resources->kind == 'a' &&
                     new_inventory.mcp_resources.size() < typed_resources->children.size()) {
                     const auto& typed_resource = typed_resources->children[new_inventory.mcp_resources.size()].second;
-                    resource.createdAtMs = timestampMs(typed_resource, "createdAt");
-                    resource.lastChangedMs = timestampMs(typed_resource, "lastChanged");
+                    resource.createdAtMs = timestampMs(typed_resource, "createdAt", legacy_timestamp_format);
+                    resource.lastChangedMs = timestampMs(typed_resource, "lastChanged", legacy_timestamp_format);
                     resource.hasName = typed_resource.get("name") != nullptr;
                     resource.hasDescription = typed_resource.get("description") != nullptr;
                     resource.hasMimeType = typed_resource.get("mimeType") != nullptr;
@@ -482,8 +501,8 @@ void decodeInventory(const std::string& response, const std::string& asset_name,
                 if (typed_prompts && typed_prompts->kind == 'a' &&
                     new_inventory.mcp_prompts.size() < typed_prompts->children.size()) {
                     const auto& typed_prompt = typed_prompts->children[new_inventory.mcp_prompts.size()].second;
-                    prompt.createdAtMs = timestampMs(typed_prompt, "createdAt");
-                    prompt.lastChangedMs = timestampMs(typed_prompt, "lastChanged");
+                    prompt.createdAtMs = timestampMs(typed_prompt, "createdAt", legacy_timestamp_format);
+                    prompt.lastChangedMs = timestampMs(typed_prompt, "lastChanged", legacy_timestamp_format);
                     prompt.hasDescription = typed_prompt.get("description") != nullptr;
                     prompt.hasTemplate = typed_prompt.get("template") != nullptr;
                     auto arguments = typed_prompt.get("arguments");

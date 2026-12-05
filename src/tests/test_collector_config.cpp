@@ -58,6 +58,9 @@ int main() {
     setenv("ALTPROBE_MODSEC_RULESET", "", 1);
     CObject settings;
     CObject::run_mode = 2;
+    setenv("SINKS_AF_URL", "https://collector.example", 1);
+    assert(!settings.GetConfig(2));
+    unsetenv("SINKS_AF_URL");
     assert(settings.GetConfig(2));
     assert(CObject::alertflex_tls_verify && CObject::opensearch_tls_verify && CObject::splunk_tls_verify && CObject::graylog_tls_verify);
     assert(CObject::int_guard_path == "/test/int_guard.yaml" && CObject::scoring_weights_path.empty());
@@ -86,9 +89,21 @@ int main() {
         "  scoring_weights: /etc/altprobe/scoring_weights.yaml\n");
     {
         YamlConfig config(yaml_path);
+        config.validateSinkNames();
         assert(config.getNestedString({"guardrails", "modsec_ruleset"}) == "/etc/altprobe/coreruleset");
         assert(config.getNestedString({"correlator", "scoring_weights"}) == "/etc/altprobe/scoring_weights.yaml");
         assert(config.getNestedString({"guardrails", "absent"}, "/fallback") == "/fallback");
+    }
+    for (const char* body : {"sinks:\n  af_url: https://collector.example\n",
+                             "sinks:\n  os_types: [OCSF]\n"}) {
+        write_yaml(body);
+        YamlConfig config(yaml_path);
+        bool obsolete = false;
+        try { config.validateSinkNames(); }
+        catch (const std::runtime_error& error) {
+            obsolete = std::string(error.what()).find("obsolete sinks.") != std::string::npos;
+        }
+        assert(obsolete);
     }
     // Explicitly empty keeps its documented meaning: ModSecurity is disabled.
     write_yaml("guardrails:\n  modsec_ruleset: \"\"\n");

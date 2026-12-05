@@ -14,6 +14,7 @@
  */
 
 #include "trace.h"
+#include "metrics.h"
 #include "helpers.h"
 #include "trace_delivery.h"
 #include "sinks.h"
@@ -793,7 +794,8 @@ bool Trace::checkChains(const TraceEvent& te) {
             SysLog((char*)trace_json.c_str());
         }
 
-        if (!traceDelivery.alertflex(trace_json)) { durable = false; continue; }
+        if (!traceDelivery.alertflex(trace_json)) { metricsAdd("trace_errors"); durable = false; continue; }
+        metricsAdd("traces");
 
         pool_.markMatched(chain);
         last_trace_emit_[emission_key] = ts;
@@ -873,7 +875,7 @@ std::string Trace::buildTraceJson(
         bool first = true;
         appendStringAttr(json, first, "service.name", "altprobe");
         appendStringAttr(json, first, "service.instance.id", CObject::asset_name);
-        appendStringAttr(json, first, "host.name", CObject::host_name);
+        appendStringAttr(json, first, "host.name", CObject::probe_name);
         appendStringAttr(json, first, "alertflex.asset.name", CObject::asset_name);
         appendStringAttr(json, first, "alertflex.project.id", CObject::project_id);
     }

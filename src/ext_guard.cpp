@@ -14,6 +14,7 @@
  */
 
 #include "ext_guard.h"
+#include "metrics.h"
 #include "int_guard.h"
 #include "bounded_json.h"
 #include "classify.h"
@@ -458,7 +459,7 @@ void ExtGuard::Submit(const Http& h, const std::string& sensor, std::shared_ptr<
     if (!accepting_) return;
     if (queue_.size() >= static_cast<size_t>(config_.queue_size)) {
         if (++dropped_ == 1 || dropped_ % 100 == 0)
-            SysLog((char*)("[External guard " + config_.provider + "] queue full; inspection dropped").c_str());
+            metricsAdd("guard_dropped"); SysLog((char*)("[External guard " + config_.provider + "] queue full; inspection dropped").c_str());
         return;
     }
     queue_.push_back(std::move(job));
@@ -519,10 +520,16 @@ void ExtGuard::Inspect(const Job& job, bool response_check) {
           catch (const std::exception&) { v.status = "invalid_response"; }
     }
     if (!source_status) return;
+    if (v.status == "checked") {
+        metricsAdd("guard_checks");
+        if (v.safety == "Unsafe") metricsAdd("guard_unsafe");
+    } else {
+        metricsAdd("guard_errors");
+    }
     v.duration_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
     Event e;
     e.observed_ts = eventTimeMillis(0); e.ts = eventTimeMillis(h.event_ts_ms, e.observed_ts);
-    e.host_id = h.identity_host.empty() ? host_name : h.identity_host;
+    e.host_id = h.identity_host.empty() ? probe_name : h.identity_host;
     e.src_ip = h.client_ip; e.dst_ip = h.server_ip; e.dst_port = h.server_port;
     e.http_method = h.http_method; e.url = h.url; e.status = h.status; e.protocol = "http";
     e.operation_id = h.request_id; e.request_original_size = job.request_size; e.response_original_size = job.response_size;

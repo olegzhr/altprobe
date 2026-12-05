@@ -14,6 +14,16 @@ local schema = {
         redis_password = { type = "string", default = "" },
         redis_database = { type = "integer", default = 0 },
         redis_key = { type = "string", default = "log_proxy" },
+        -- Multi-mode: logical prefix shared with Altprobe sources.proxy_redis.
+        -- Empty keeps the single-list legacy behaviour.
+        redis_key_prefix = {
+            type = "string", default = "", maxLength = 128,
+            pattern = "^[A-Za-z0-9._:-]*$"
+        },
+        redis_key_scope = {
+            type = "string", default = "", maxLength = 128,
+            pattern = "^[A-Za-z0-9._-]*$"
+        },
         log_file_path = { type = "string", default = "/usr/local/apisix/logs/proxy-json.log" },
         gateway_origin_id = { type = "string", default = "", maxLength = 255 },
         host_name = { type = "string", default = "127.0.0.1" },
@@ -36,6 +46,11 @@ function _M.check_schema(conf, schema_type)
     local ok, err = core.schema.check(schema, conf)
     if not ok then
         return false, err
+    end
+    if conf.redis_key_prefix and conf.redis_key_prefix ~= "" and
+        (conf.redis_key_prefix:gsub(":+$", "") == "" or not conf.redis_key_scope or
+         conf.redis_key_scope == "") then
+        return false, "redis_key_prefix requires a prefix and a redis_key_scope"
     end
     return true
 end
@@ -64,8 +79,12 @@ local function encode_headers(headers)
 end
 
 function _M.access(conf, ctx)
-    ngx.req.read_body()
-    ctx.request_body = ngx.req.get_body_data() or ""
+    if ctx.ctrlprobe_private_body then
+        ctx.request_body = ""
+    else
+        ngx.req.read_body()
+        ctx.request_body = ngx.req.get_body_data() or ""
+    end
     ctx.req_headers = encode_headers(core.request.headers(ctx))
     ctx.resp_body = ""
 
@@ -94,6 +113,7 @@ function _M.header_filter(conf, ctx)
 end
 
 function _M.body_filter(conf, ctx)
+    if ctx.ctrlprobe_private_body then return end
     local chunk = ngx.arg[1]
     if chunk then
         local prev = ctx.resp_body or ""
@@ -104,7 +124,26 @@ function _M.body_filter(conf, ctx)
     end
 end
 
-local function send_to_redis(premature, conf, payload)
+-- Multi-mode: one list per Consumer under the logical prefix. Events without
+-- an authenticated Consumer go to the fallback list owned by one probe.
+local function log_key(conf, ctx)
+    local prefix = conf.redis_key_prefix
+    if not prefix or prefix == "" then
+        return conf.redis_key
+    end
+    -- Tolerate a trailing separator in the configured prefix so
+    -- "log_proxy:" and "log_proxy" name the same list family.
+    prefix = prefix:gsub(":+$", "")
+    if prefix == "" or not conf.redis_key_scope or conf.redis_key_scope == "" then return nil end
+    prefix = prefix .. ":" .. conf.redis_key_scope
+    local id = ctx.altprobe_consumer_id
+    if type(id) == "string" and #id <= 19 and id:match("^[1-9][0-9]*$") then
+        return prefix .. ":c" .. id
+    end
+    return prefix .. ":unassigned"
+end
+
+local function send_to_redis(premature, conf, payload, key)
     if premature then
         return
     end
@@ -149,7 +188,7 @@ local function send_to_redis(premature, conf, payload)
         end
     end
 
-    ok, err = red:rpush(conf.redis_key, payload)
+    ok, err = red:rpush(key, payload)
     if not ok then
         core.log.error("redis-logger: Redis queue write failed")
         red:close()
@@ -181,12 +220,12 @@ local function send_to_file(premature, conf, payload)
     end
 end
 
-local function publish_log(premature, conf, payload)
+local function publish_log(premature, conf, payload, key)
     if conf.output_type == "file" then
         return send_to_file(premature, conf, payload)
     end
 
-    return send_to_redis(premature, conf, payload)
+    return send_to_redis(premature, conf, payload, key)
 end
 
 function _M.log(conf, ctx)
@@ -227,8 +266,8 @@ function _M.log(conf, ctx)
         http_connection = ngx.var.http_connection or "-",
         http_content_type = ngx.var.http_content_type or "-",
         http_content_length = ngx.var.http_content_length or "-",
-        request_body = ctx.altprobe_presidio and "" or (ctx.request_body or ""),
-        response_body = ctx.altprobe_presidio and "" or (ctx.resp_body or ""),
+        request_body = (ctx.ctrlprobe_private_body or ctx.altprobe_presidio) and "" or (ctx.request_body or ""),
+        response_body = (ctx.ctrlprobe_private_body or ctx.altprobe_presidio) and "" or (ctx.resp_body or ""),
         req_headers = ctx.req_headers or "{}",
         resp_headers = ctx.resp_headers or "{}"
     }
@@ -238,7 +277,12 @@ function _M.log(conf, ctx)
         return
     end
 
-    local ok, err = ngx.timer.at(0, publish_log, conf, payload)
+    local key = log_key(conf, ctx)
+    if not key then
+        core.log.error("redis-logger: missing namespace for multi-mode")
+        return
+    end
+    local ok, err = ngx.timer.at(0, publish_log, conf, payload, key)
     if not ok then
         core.log.error("redis-logger: async log dispatch failed: ", err)
     end

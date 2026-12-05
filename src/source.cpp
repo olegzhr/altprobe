@@ -59,6 +59,20 @@ bool Source::GetConfig(int mode) {
         redis_key = env_val ? env_val : "";
         redis_status = redis_endpoint_configured && !redis_key.empty();
         if (redis_status) redis_key = "lpop " + redis_key;
+        if (config_key == "proxy_redis") {
+            const char* mode = getenv("SOURCES_PROXY_MODE");
+            proxy_mode = mode && *mode ? mode : "single";
+            const char* scope = getenv("SOURCES_PROXY_REDIS_SCOPE");
+            proxy_redis_scope = scope ? scope : "";
+            const char* age = getenv("SOURCES_PROXY_ASSIGNMENT_MAX_AGE_SEC");
+            if (age && *age) {
+                try {
+                    proxy_assignment_max_age_sec = std::stoi(age);
+                } catch (const std::exception&) {
+                    proxy_assignment_max_age_sec = 0;
+                }
+            }
+        }
         
         if (env_key == "SOURCES_PROXY_REDIS" && log_debug) printf("sources.proxy_redis: %s\n", (char*) redis_key.c_str());
     
@@ -72,10 +86,30 @@ bool Source::GetConfig(int mode) {
         redis_key = config.getString("sources", config_key);
         redis_status = redis_endpoint_configured && !redis_key.empty();
         if (redis_status) redis_key = "lpop " + redis_key;
+        if (config_key == "proxy_redis") {
+            const std::string mode = config.getString("sources", "proxy_mode");
+            proxy_mode = mode.empty() ? "single" : mode;
+            proxy_redis_scope = config.getString("sources", "proxy_redis_scope");
+            proxy_assignment_max_age_sec = config.getInt("sources", "proxy_assignment_max_age_sec", 75);
+        }
         
         if (config_key == "proxy_redis" && log_debug) printf("sources.proxy_redis: %s\n", (char*) redis_key.c_str());
     }
     
+    if (proxy_mode != "single" && proxy_mode != "multi") {
+        SysLog((char*)("[Source] invalid sources.proxy_mode: " + proxy_mode).c_str());
+        return false;
+    }
+    if (proxy_mode == "multi" && (proxy_redis_scope.empty() || proxy_redis_scope.size() > 128 ||
+            proxy_redis_scope.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-")
+                != std::string::npos)) {
+        SysLog("[Source] multi-mode requires a valid sources.proxy_redis_scope for the project and asset");
+        return false;
+    }
+    if (proxy_assignment_max_age_sec < 10 || proxy_assignment_max_age_sec > 3600) {
+        SysLog("[Source] sources.proxy_assignment_max_age_sec must be 10..3600");
+        return false;
+    }
     return true;  // Configuration loaded successfully
 }
 

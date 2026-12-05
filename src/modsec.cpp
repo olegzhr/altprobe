@@ -108,7 +108,7 @@ void Modsec::logCb(void *, const void *ruleMessagev) {
         e.ts = eventTimeMillis(currentInstance->http.event_ts_ms, e.observed_ts);
 
         const auto& input = currentInstance->http;
-        e.host_id = input.identity_host.empty() ? host_name : input.identity_host;
+        e.host_id = input.identity_host.empty() ? probe_name : input.identity_host;
         e.authenticated_gateway = input.authenticated_gateway;
         e.authenticated_principal = input.authenticated_principal;
         e.agent_key = input.agent_key;
@@ -460,7 +460,7 @@ void Modsec::createLogRecord(const void *ruleMessagev) {
         auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(now.time_since_epoch()).count();
         json_report.append(std::to_string(milliseconds));
         Event identity;
-        identity.host_id = http.identity_host.empty() ? host_name : http.identity_host;
+        identity.host_id = http.identity_host.empty() ? probe_name : http.identity_host;
         identity.src_ip = http.client_ip;
         identity.authenticated_gateway = http.authenticated_gateway;
         identity.authenticated_principal = http.authenticated_principal;

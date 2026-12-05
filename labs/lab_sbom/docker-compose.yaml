@@ -78,7 +78,7 @@ services:
     image: altprobe-lab-sbom:local
     environment:
       - ALTPROBE_ASSET_NAME=sbom-target
-      - ALTPROBE_HOST_NAME=sbom-node
+      - ALTPROBE_PROBE_NAME=sbom-node
       - ALTPROBE_PROJECT_ID=demo-project
       - ALTPROBE_LOG_DEBUG=true
       - ALTPROBE_SBOM_CONFIG=/etc/altprobe/sbom.yaml

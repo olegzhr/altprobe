@@ -14,6 +14,7 @@
  */
 
 #include "scanner.h"
+#include "metrics.h"
 
 #include <fstream>
 #include <sstream>
@@ -195,6 +196,7 @@ bool Scanner::Go() {
         for (const auto& item : scan_list) {
             if (!source_status) break;
             runScan(item);
+            metricsAdd("sbom_scans");
         }
     }
 

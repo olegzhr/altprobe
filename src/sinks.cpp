@@ -51,7 +51,7 @@ std::string withProjectId(const std::string& json, const std::string& project) {
 std::string gelfDocument(const std::string& event_json, const std::string& short_message,
                          const std::string& stream, int ocsf_type,
                          const std::string& source, const std::string& pipeline) {
-    const std::string host = !CObject::host_name.empty() ? CObject::host_name
+    const std::string host = !CObject::probe_name.empty() ? CObject::probe_name
         : (!CObject::project_id.empty() ? CObject::project_id
         : (!CObject::asset_name.empty() ? CObject::asset_name : "altprobe"));
     const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(

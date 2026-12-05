@@ -14,6 +14,7 @@
  */
 
 #include "suricata.h"
+#include "metrics.h"
 #include "ids_json.h"
 #include "correlator.h"
 #include "classify.h"
@@ -247,7 +248,8 @@ bool parseSuricataRecord(const std::string& line, const std::string& default_hos
 
 bool Suricata::processLine(const std::string& line) {
     SuricataObservation o;
-    if (!parseSuricataRecord(line, host_name, o, consumerId(), consumerName())) return false;
+    if (!parseSuricataRecord(line, probe_name, o, consumerId(), consumerName())) return false;
+    metricsAdd("events"); metricsAdd("ids_events");
     if (o.inspect_http && !isInternalCollectorDest(o.http.url, o.http.server_ip, o.http.server_port)) {
         if (LogProcessingEnabled()) http_pipeline.ProcessIdsHttp(o.http, o.event);
     }

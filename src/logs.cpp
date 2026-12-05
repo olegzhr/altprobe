@@ -348,7 +348,7 @@ int Logs::sendBatchToAF(const std::string& compressed, std::string* response) {
             "\"text_type\":\"HTTP_GZIP\","
             "\"encoding\":\"base64\","
             "\"asset\":\"" + escapeJsonString(asset_name) + "\","
-            "\"host\":\"" + escapeJsonString(host_name) + "\","
+            "\"host\":\"" + escapeJsonString(probe_name) + "\","
             "\"text_sample\":\"" + encoded + "\""
             "}";
 

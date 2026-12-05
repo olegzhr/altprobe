@@ -14,6 +14,7 @@
  */
 
 #include "openshell.h"
+#include "metrics.h"
 #include "json_wire.h"
 #include <charconv>
 
@@ -111,6 +112,7 @@ bool Openshell::processLine(const std::string& raw) {
         if (!consumerName().empty()) agent.children.emplace_back("name", Json{'s', consumerName()});
         doc.children.emplace_back("agent", std::move(agent));
     }
+    metricsAdd("events"); metricsAdd("sandbox_events");
     if (class_uid == 4002) normalizeHttpEvent(doc);
     if (class_uid == 5019) normalizeConfigRevisions(doc);
 

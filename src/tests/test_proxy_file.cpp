@@ -22,7 +22,7 @@
 #include <iostream>
 
 int main() {
-    CObject::host_name = "probe";
+    CObject::probe_name = "probe";
     CObject::alertflex_url = "http://collector.internal:8080/api/v1";
     CObject::opensearch_url = "";
     CObject::waf_status = CObject::ext_guard_enabled = false;

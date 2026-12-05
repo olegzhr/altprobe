@@ -44,7 +44,7 @@ int main() {
     CObject::incident_enabled = true;
     CObject::project_id = "operation-test";
     CObject::asset_name = "operation-asset";
-    CObject::host_name = "operation-probe";
+    CObject::probe_name = "operation-probe";
     incident_ready.store(true);
 
     Event e{};
