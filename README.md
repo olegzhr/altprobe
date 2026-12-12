@@ -2,10 +2,9 @@
 
 # Altprobe
 
-![License](https://img.shields.io/badge/Apache-2.0-brightgreen)
+![License](https://img.shields.io/badge/License-Apache%202.0-blue).
+![Live Labs](https://img.shields.io/badge/Live-Labs-brightgreen)
 ![AI Assisted](https://img.shields.io/badge/AI-Assisted-blueviolet)
-![Live Labs](https://img.shields.io/badge/Live-Labs-blue)
-
 
 </div>
 
