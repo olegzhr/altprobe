@@ -15,7 +15,11 @@
 
 #pragma once
 #include <string>
+// Supported collector gateway types. Agent Router (Envoy AI Gateway) is an Envoy
+// data plane and is observed as "envoy". Higress, Traefik and AgentGateway are
+// not supported: their telemetry connectors were removed, so a configuration
+// that still names them is rejected instead of silently collecting traffic with
+// a different meaning.
 inline bool isObservedGateway(const std::string& value) {
-    return value == "apisix" || value == "higress" || value == "envoy" ||
-           value == "kong" || value == "traefik";
+    return value == "apisix" || value == "envoy" || value == "kong";
 }

@@ -17,8 +17,8 @@ build*/
 *.tgz
 **/results/
 labs/**/logs/
-!labs/lab_envoy/envoy/logs/
-!labs/lab_envoy/envoy/logs/access.log
+!labs/lab_agent_router/envoy/logs/
+!labs/lab_agent_router/envoy/logs/access.log
 labs/**/altprobe/altprobe
 labs/**/openshell-logs/*
 !labs/**/openshell-logs/.gitkeep

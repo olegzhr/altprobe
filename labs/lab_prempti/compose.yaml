@@ -1,0 +1,43 @@
+name: af-prempti-lab
+services:
+  opensearch:
+    extends:
+      file: ../lab_falco/compose.yaml
+      service: opensearch
+    environment:
+      node.store.allow_mmap: 'false'
+
+  altprobe:
+    extends:
+      file: ../lab_falco/compose.yaml
+      service: altprobe
+    environment:
+      ALTPROBE_ASSET_NAME: prempti-lab
+      ALTPROBE_PROBE_NAME: prempti-lab
+      ALTPROBE_PROJECT_ID: 'prempti-${LAB_RUN_ID:?Set LAB_RUN_ID through run.py}'
+      SOURCES_FALCO_CONSUMER_NAME: prempti-claude
+    volumes:
+      - '${LAB_RUN_DIR}/evidence/falco.log:/var/log/falco/events.jsonl:ro'
+    depends_on:
+      opensearch: {condition: service_healthy}
+
+  claude:
+    image: ${LAB_CLAUDE_BASE_IMAGE:-python:3.12-slim}
+    network_mode: none
+    user: '${LAB_UID:?Set LAB_UID through run.py}:${LAB_GID:?Set LAB_GID through run.py}'
+    cap_drop: [ALL]
+    working_dir: /workspace
+    entrypoint: [python, -B, /lab/run_workload.py]
+    environment:
+      HOME: /tmp/prempti-lab-home
+      LAB_RUN_ID: '${LAB_RUN_ID}'
+    volumes:
+      - ./workload:/lab:ro
+      - '${LAB_RUN_DIR}/workspace:/workspace:ro'
+      - '${LAB_RUN_DIR}/evidence:/evidence'
+      - '${LAB_PREMPTI_ARCHIVE:?Set LAB_PREMPTI_ARCHIVE through run.py}:/lab-tools/prempti.tar.gz:ro'
+      - '${LAB_CLAUDE_BINARY:?Set LAB_CLAUDE_BINARY through run.py}:/lab-tools/claude:ro'
+    profiles: [workload]
+
+volumes:
+  opensearch-data: {}

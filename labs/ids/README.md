@@ -1,6 +1,6 @@
 # Suricata replay overlay
 
-The five gateway labs ship `docker-compose.ids.yaml`. It enables the shared
+The four gateway labs ship `docker-compose.ids.yaml`. It enables the shared
 `log_suri` Redis list and adds a replay container that pushes synthetic Suricata
 records and verifies what Altprobe stores:
 

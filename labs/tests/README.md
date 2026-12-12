@@ -1,6 +1,6 @@
 # Lab tests
 
-Shared pytest suite for the five gateway labs, Altprobe and OpenSearch.
+Shared pytest suite for the three gateway labs, Altprobe and OpenSearch.
 
 | Category | Coverage |
 |---|---|
@@ -10,7 +10,7 @@ Shared pytest suite for the five gateway labs, Altprobe and OpenSearch.
 | `e2e` | Traffic reaches OpenSearch through the collector |
 | `sbom` | SBOM components and fixture CVEs in OCSF 2002 |
 | `traces` | Internal/native spans, W3C IDs and ingest mappings |
-| `gateway` | Request/response capture, truncation, SSE and MCP profile on all five gateway labs |
+| `gateway` | Request/response capture, truncation, SSE and MCP profile on all three gateway labs |
 
 ```bash
 python3 -m pip install -r requirements.txt
@@ -18,8 +18,9 @@ LAB_GATEWAY=apisix LAB_INDEX_WAIT=60 python3 run_tests.py
 LAB_GATEWAY=apisix python3 run_tests.py traces
 ```
 
-`LAB_GATEWAY` is `apisix`, `envoy`, `kong`, `traefik` or `higress`.
-The other settings are `LAB_BASE` (gateway), `LAB_OS_BASE`, `LAB_INDEX_WAIT`
+`LAB_GATEWAY` is `apisix`, `agent_router` or `kong`.
+The other settings are `LAB_BASE` (gateway), `LAB_OS_BASE`, `LAB_INDEX_WAIT`,
+`LAB_NATIVE_SERVICE` (native span service name, default `<gateway>-native`)
 and optional `LAB_ALTPROBE_CONTAINER`.
 
 Tests use real gateway traffic and never insert synthetic OpenSearch documents.

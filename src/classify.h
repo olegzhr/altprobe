@@ -27,7 +27,7 @@ SignalType classifyHttpMcpSignal(
     const std::string& headers,
     const std::string& body,
     const std::string& response,
-    GuardMatch* detail = nullptr);
+    GuardMatch* detail = nullptr, bool match_rules = true);
 
 SignalType classifyRestSignal(
     const std::string& method,

@@ -41,6 +41,23 @@ void mergeExtGuardVerdict(Event& event, const ExtGuardMatch& verdict);
 // regression test can prove the confirmed rail survives the copy.
 void applyParsedExtGuardVerdict(ExtGuardMatch& target, const ExtGuardMatch& parsed);
 
+struct ExtGuardDirections {
+    // -1 keeps the probe configuration; 0 and 1 are profile decisions.
+    int request = -1;
+    int response = -1;
+    bool active() const { return request != 0 || response != 0; }
+};
+
+struct ExtGuardSelection {
+    ExtGuardDirections nemo, ollama;
+    bool internal = true;
+    bool modsec = true;
+    bool managed = false;
+    std::string degraded;
+};
+
+ExtGuardSelection guardSelectionFor(const Http& http);
+void appendDegradedStage(std::string& stages, const std::string& stage);
 // Each provider has its own worker and bounded queue shared by the sensors.
 class ExtGuard : public Source {
 public:
@@ -48,12 +65,15 @@ public:
     bool GetConfig(int mode) override;
     bool GetConfig(int mode, const std::string& yaml_file);
     bool Enabled() const { return config_.enabled; }
+    bool Available() const { return accepting_.load(); }
+    bool SupportsResponse() const { return config_.format != "binary_verdict"; }
     bool Open() override;
     void Close() override;
     bool Go() override;
     void Submit(const Http& http, const std::string& sensor);
 private:
-    friend void submitExtGuard(const Http& http, const std::string& sensor);
+    friend void submitExtGuard(const Http& http, const std::string& sensor,
+        const ExtGuardSelection& selection);
 
     struct Correlation {
         std::mutex mutex;
@@ -66,6 +86,10 @@ private:
         GuardMatch request_guard, response_guard;
         SignalType request_signal = SIG_UNKNOWN, response_signal = SIG_UNKNOWN;
         std::shared_ptr<Correlation> correlation;
+        // Selection of a content-check profile; defaults keep the probe configuration.
+        int inspect_request = -1, inspect_response = -1;
+        bool managed = false;
+        std::string degraded;
     };
     ExtGuardConfig config_;
     std::string host_, port_, endpoint_, endpoint_url_;
@@ -76,9 +100,13 @@ private:
     std::deque<Job> queue_;
     unsigned long dropped_ = 0;
     bool OwnRequest(const Http& http) const;
-    void Submit(const Http& http, const std::string& sensor, std::shared_ptr<Correlation> correlation);
+    void Submit(const Http& http, const std::string& sensor, std::shared_ptr<Correlation> correlation,
+        const ExtGuardDirections& directions, const ExtGuardSelection& selection);
     void Inspect(const Job& job, bool response_check);
 };
 extern ExtGuard ollamaGuard, nemoGuard;
-void submitExtGuard(const Http& http, const std::string& sensor);
+
+
+void submitExtGuard(const Http& http, const std::string& sensor,
+    const ExtGuardSelection& selection = {});
 #endif

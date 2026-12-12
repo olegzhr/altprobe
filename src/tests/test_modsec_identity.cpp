@@ -24,7 +24,7 @@ int main() {
     CObject::probe_name = "probe-config";
     CObject::waf_status = true;
     CObject::ext_guard_enabled = false;
-    CObject::gateway_type = "higress";
+    CObject::gateway_type = "kong";
     std::string error;
     Proxy proxy("proxy", "PROXY");
     const std::string record = R"({"remote_addr":"10.0.0.1","consumer_name":"agent-A","request_method":"GET","request_uri":"/attack","http_host":"127.0.0.1","server_port":80})";
@@ -32,7 +32,7 @@ int main() {
     assert(proxy.ParsJson(1) == 1);
     Http staged;
     assert(q_modsec_proxy.pop(staged));
-    assert(staged.authenticated_principal == "agent-A" && staged.authenticated_gateway == "higress");
+    assert(staged.authenticated_principal == "agent-A" && staged.authenticated_gateway == "kong");
     assert(staged.identity_host == "probe-config");
     Modsec m;
     assert(m.rules->load("SecRuleEngine On\nSecRule REQUEST_URI \"@contains attack\" \"id:942100,phase:1,log,pass,msg:'identity regression'\"\n") >= 0);
@@ -41,13 +41,13 @@ int main() {
         m.http.client_ip = "10.0.0.1"; m.http.identity_host = "gateway-host";
         m.http.server_ip = "127.0.0.1"; m.http.server_port = 80;
         m.http.http_method = "GET"; m.http.url = "/attack"; m.http.version = "HTTP/1.1";
-        m.http.authenticated_gateway = "higress"; m.http.authenticated_principal = principal;
+        m.http.authenticated_gateway = "kong"; m.http.authenticated_principal = principal;
         m.http.request_id = "operation"; m.http.session_id = "session";
         m.http.request_truncated = true;
         m.processHttpRequest("10.0.0.1", "127.0.0.1", 80, "/attack", "GET", "HTTP/1.1", {}, "");
         Event e;
         assert(q_modsec_correlator.pop(e));
-        assert(makeKey(e) == (principal.empty() ? "ip:gateway-host:10.0.0.1" : "auth:higress:" + principal));
+        assert(makeKey(e) == (principal.empty() ? "ip:gateway-host:10.0.0.1" : "auth:kong:" + principal));
         assert(e.operation_id == "operation" && e.session_id == "session" && e.request_truncated);
         while (q_modsec_correlator.pop(e)) { }
     }

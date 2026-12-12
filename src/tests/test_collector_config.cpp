@@ -24,14 +24,14 @@
 
 int main() {
     std::string error;
-    setenv("ALTPROBE_GATEWAY_TYPE", "higress", 1);
+    setenv("ALTPROBE_GATEWAY_TYPE", "kong", 1);
     setenv("SINKS_ALERTFLEX_INCIDENT_ENABLED", "true", 1);
     setenv("SINKS_ALERTFLEX_TIMEOUT_MS", "5000", 1);
     setenv("SINKS_ALERTFLEX_MAX_PENDING", "512", 1);
     setenv("SINKS_ALERTFLEX_ALLOW_HTTP", "false", 1);
     unsetenv("POLICY_ENABLED");
     assert(loadCollectorSettings(2, error));
-    assert(CObject::gateway_type == "higress" && CObject::incident_enabled);
+    assert(CObject::gateway_type == "kong" && CObject::incident_enabled);
     // Invalid config fails cleanly and cannot partially publish new state.
     setenv("SINKS_ALERTFLEX_TIMEOUT_MS", "5000oops", 1);
     assert(!loadCollectorSettings(2, error));
@@ -46,6 +46,19 @@ int main() {
     unsetenv("POLICY_ENABLED");
     setenv("ALTPROBE_GATEWAY_TYPE", "unknown", 1);
     assert(!loadCollectorSettings(2, error));
+    // Higress, Traefik and AgentGateway are not supported gateway types: a
+    // stale deployment must fail the config check instead of collecting with a
+    // meaning the product does not implement anymore.
+    for (const char* retired : {"higress", "traefik", "agentgateway"}) {
+        setenv("ALTPROBE_GATEWAY_TYPE", retired, 1);
+        assert(!loadCollectorSettings(2, error));
+    }
+    // Supported gateway types: APISIX, Envoy (including Agent Router) and Kong.
+    for (const char* supported : {"apisix", "envoy", "kong"}) {
+        setenv("ALTPROBE_GATEWAY_TYPE", supported, 1);
+        assert(loadCollectorSettings(2, error));
+        assert(CObject::gateway_type == supported);
+    }
     setenv("ALTPROBE_GATEWAY_TYPE", "apisix", 1);
     assert(loadCollectorSettings(2, error));
 

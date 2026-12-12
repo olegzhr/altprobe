@@ -162,7 +162,8 @@ bool Filter::fetchInventory() {
                 "GET",
                 "",
                 auth,
-                {"Accept: application/json", "X-Altprobe-Probe: " + CObject::probe_name},
+                {"Accept: application/json", "X-Alertflex-Policy-Schema: 2",
+                 "X-Altprobe-Probe: " + CObject::probe_name},
                 "application/json",
                 &response)) {
 

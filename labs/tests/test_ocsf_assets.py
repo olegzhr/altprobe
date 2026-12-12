@@ -29,7 +29,10 @@ def load(path: Path) -> dict:
 
 
 def main() -> int:
-    assert len(OS_ROOTS) >= 10, OS_ROOTS
+    # One OCSF asset root per gateway lab plus the shared connectors copy.
+    # The Higress, Traefik and AgentGateway labs were removed with their
+    # connectors.
+    assert len(OS_ROOTS) >= 8, OS_ROOTS
     for root in OS_ROOTS:
         patterns = root / "dashboards/index_patterns"
         assert (patterns / "ocsf-4001-network-activity.json").exists(), root

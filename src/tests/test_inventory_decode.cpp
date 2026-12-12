@@ -19,7 +19,7 @@
 #include <mutex>
 #include <stdexcept>
 
-static const std::string prefix = R"({"asset":"gateway","projectId":"project","policyTargetVersion":2,"agentAuthVersion":1,"requireAgentKey":true,"endpoints":[],"agents":[)";
+static const std::string prefix = R"({"asset":"gateway","projectId":"project","policySchema":2,"policyTargetVersion":2,"profiles":[{"id":"d1","name":"defaults","version":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ctrlprobe":{"onUnavailable":"pass","pii":{"enabled":false},"intGuard":{"mode":"off"},"attachments":{"enabled":false}},"altprobe":{"internal":{"enabled":false},"nemo":{"enabled":false,"inspectRequest":true,"inspectResponse":true},"ollama":{"enabled":false,"inspectRequest":true,"inspectResponse":true}}}],"defaultsProfileId":"d1","agentAuthVersion":1,"requireAgentKey":true,"endpoints":[],"agents":[)";
 
 int main() {
     PolicyInventory snapshot;
@@ -66,16 +66,16 @@ int main() {
     assert(wrong_project);
 
     // MCP catalog timestamps are epoch milliseconds published by Alertflex.
-    const std::string mcp_prefix = R"({"asset":"gateway","projectId":"project","policyTargetVersion":2,"agentAuthVersion":1,"requireAgentKey":true,"endpoints":[],"agents":[],"mcp_tools":[)";
+    const std::string mcp_prefix = R"({"asset":"gateway","projectId":"project","policySchema":2,"policyTargetVersion":2,"profiles":[{"id":"d1","name":"defaults","version":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ctrlprobe":{"onUnavailable":"pass","pii":{"enabled":false},"intGuard":{"mode":"off"},"attachments":{"enabled":false}},"altprobe":{"internal":{"enabled":false},"nemo":{"enabled":false,"inspectRequest":true,"inspectResponse":true},"ollama":{"enabled":false,"inspectRequest":true,"inspectResponse":true}}}],"defaultsProfileId":"d1","agentAuthVersion":1,"requireAgentKey":true,"endpoints":[],"agents":[],"mcp_tools":[)";
     const std::string tool = R"({"name":"read_file","description":"d","endpointPath":"/mcp","inputSchema":{"type":"object"},"createdAt":1000,"lastChanged":2000})";
     decodeInventory(mcp_prefix + tool + "]}", "gateway", "project", false, snapshot, managed);
     assert(snapshot.mcp_tools.size() == 1);
     assert(snapshot.mcp_tools[0].createdAtMs == 1000 && snapshot.mcp_tools[0].lastChangedMs == 2000);
-    const std::string mcp_all = R"({"asset":"gateway","projectId":"project","policyTargetVersion":2,"agentAuthVersion":1,"requireAgentKey":true,"mcpCatalogTimestampFormat":"epoch_ms","endpoints":[],"agents":[],"mcp_tools":[],"mcp_resources":[{"uri":"file:///a","name":"a","createdAt":3000,"lastChanged":4000}],"mcp_prompts":[{"name":"p","createdAt":5000,"lastChanged":6000}]})";
+    const std::string mcp_all = R"({"asset":"gateway","projectId":"project","policySchema":2,"policyTargetVersion":2,"profiles":[{"id":"d1","name":"defaults","version":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ctrlprobe":{"onUnavailable":"pass","pii":{"enabled":false},"intGuard":{"mode":"off"},"attachments":{"enabled":false}},"altprobe":{"internal":{"enabled":false},"nemo":{"enabled":false,"inspectRequest":true,"inspectResponse":true},"ollama":{"enabled":false,"inspectRequest":true,"inspectResponse":true}}}],"defaultsProfileId":"d1","agentAuthVersion":1,"requireAgentKey":true,"mcpCatalogTimestampFormat":"epoch_ms","endpoints":[],"agents":[],"mcp_tools":[],"mcp_resources":[{"uri":"file:///a","name":"a","createdAt":3000,"lastChanged":4000}],"mcp_prompts":[{"name":"p","createdAt":5000,"lastChanged":6000}]})";
     decodeInventory(mcp_all, "gateway", "project", false, snapshot, managed);
     assert(snapshot.mcp_resources[0].createdAtMs == 3000 && snapshot.mcp_resources[0].lastChangedMs == 4000);
     assert(snapshot.mcp_prompts[0].createdAtMs == 5000 && snapshot.mcp_prompts[0].lastChangedMs == 6000);
-    const std::string legacy_catalog = R"({"asset":"gateway","projectId":"project","policyTargetVersion":2,"agentAuthVersion":1,"requireAgentKey":true,"endpoints":[],"agents":[],"mcp_tools":[{"name":"t","createdAt":"Fri Nov 27 12:00:00 UTC 2026","lastChanged":""}],"mcp_resources":[{"uri":"file:///a","createdAt":""}],"mcp_prompts":[{"name":"p","lastChanged":"Fri Nov 27 12:00:00 UTC 2026"}]})";
+    const std::string legacy_catalog = R"({"asset":"gateway","projectId":"project","policySchema":2,"policyTargetVersion":2,"profiles":[{"id":"d1","name":"defaults","version":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ctrlprobe":{"onUnavailable":"pass","pii":{"enabled":false},"intGuard":{"mode":"off"},"attachments":{"enabled":false}},"altprobe":{"internal":{"enabled":false},"nemo":{"enabled":false,"inspectRequest":true,"inspectResponse":true},"ollama":{"enabled":false,"inspectRequest":true,"inspectResponse":true}}}],"defaultsProfileId":"d1","agentAuthVersion":1,"requireAgentKey":true,"endpoints":[],"agents":[],"mcp_tools":[{"name":"t","createdAt":"Fri Nov 27 12:00:00 UTC 2026","lastChanged":""}],"mcp_resources":[{"uri":"file:///a","createdAt":""}],"mcp_prompts":[{"name":"p","lastChanged":"Fri Nov 27 12:00:00 UTC 2026"}]})";
     decodeInventory(legacy_catalog, "gateway", "project", false, snapshot, managed);
     assert(snapshot.targetDecisionsPresent && snapshot.requireAgentKey);
     assert(snapshot.mcp_tools[0].createdAtMs == 0 && snapshot.mcp_tools[0].lastChangedMs == 0);
@@ -180,5 +180,60 @@ int main() {
             catch (const std::exception&) { failed = true; }
             assert(failed);
         }
+    }
+
+    // Content-check profiles: the endpoint reference wins, an endpoint without
+    // one inherits the defaults, and unmatched events fall back to defaults.
+    const std::string alt_profiles =
+        R"({"asset":"gateway","projectId":"project","policySchema":2,"defaultsProfileId":"d1",)"
+        R"("policyTargetVersion":2,"agentAuthVersion":1,"requireAgentKey":true,"profiles":[)"
+        R"({"id":"d1","name":"defaults","version":1,"sha256":")" + std::string(64, 'a') +
+        R"(","altprobe":{"internal":{"enabled":false},)"
+        R"("nemo":{"enabled":false,"inspectRequest":true,"inspectResponse":true},)"
+        R"("ollama":{"enabled":false,"inspectRequest":true,"inspectResponse":true}}},)"
+        R"({"id":"p1","name":"llm","version":2,"sha256":")" + std::string(64, 'a') +
+        R"(","altprobe":{"internal":{"enabled":true},"modsec":{"enabled":false},)"
+        R"("nemo":{"enabled":true,"inspectRequest":true,"inspectResponse":false},)"
+        R"("ollama":{"enabled":false,"inspectRequest":true,"inspectResponse":true}}}],)"
+        R"("endpoints":[{"path":"/mcp","method":"POST","type":"MCP","blockStatus":"active","profileId":"p1"},)"
+        R"({"path":"/open","method":"POST","type":"REST","blockStatus":"active"}],"agents":[],"patterns":[]})";
+    decodeInventory(alt_profiles, "gateway", "project", true, snapshot, managed);
+    assert(snapshot.profiles.size() == 2 && snapshot.defaults_profile_id == "d1");
+    const auto* llm = snapshot.findProfile("POST", "/mcp", "", "mcp");
+    assert(llm != nullptr && llm->id == "p1" && llm->version == 2);
+    assert(llm->internal.enabled && llm->nemo.enabled && llm->nemo.inspect_request);
+    assert(!llm->nemo.inspect_response && !llm->ollama.enabled && !llm->modsec);
+    const auto* inherited = snapshot.findProfile("POST", "/open");
+    assert(inherited != nullptr && inherited->id == "d1" && !inherited->nemo.enabled);
+    const auto* unmatched = snapshot.findProfile("GET", "/anything");
+    assert(unmatched != nullptr && unmatched->id == "d1");
+
+    // Staged rollout: a schema-1 snapshot has no profiles. Altprobe keeps its
+    // configured detectors instead of rejecting the snapshot.
+    PolicyInventory legacy;
+    bool legacy_managed = true;
+    const std::string legacy_snapshot =
+        R"({"asset":"gateway","projectId":"project","policyTargetVersion":1,)"
+        R"("agentAuthVersion":1,"requireAgentKey":true,"endpoints":[],"agents":[],)"
+        R"("presidioRules":[{"id":"1","name":"old","targetType":"asset","targetKey":"","action":"block"}]})";
+    decodeInventory(legacy_snapshot, "gateway", "project", true, legacy, legacy_managed);
+    assert(legacy.profiles.empty() && legacy.defaults_profile_id.empty());
+    assert(legacy.findProfile("POST", "/mcp", "", "mcp") == nullptr);
+    {
+        decltype(snapshot) policy;
+        policy.defaults_profile_id = "defaults";
+        policy.profiles["defaults"].id = "defaults";
+        policy.profiles["tools"].id = "tools";
+        Endpoint endpoint;
+        endpoint.type = "MCP";
+        endpoint.path = "/mcp";
+        endpoint.method = "tools/list";
+        endpoint.profile_id = "defaults";
+        policy.endpoints.push_back(endpoint);
+        endpoint.method = "tools/call";
+        endpoint.profile_id = "tools";
+        policy.endpoints.push_back(endpoint);
+        assert(policy.findProfile("tools/list", "/mcp", "", "mcp")->id == "defaults");
+        assert(policy.findProfile("tools/call", "/mcp", "", "mcp")->id == "tools");
     }
 }

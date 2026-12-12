@@ -188,7 +188,7 @@ sources:
   redis_password: ""                   # SOURCES_REDIS_PASSWORD
   redis_database: 0                    # SOURCES_REDIS_DATABASE
 
-  # Proxy gateway logs (APISIX, Envoy, Kong, Traefik, Higress).
+  # Proxy gateway logs (APISIX, Envoy/Agent Router, Kong).
   proxy_log: ""                        # SOURCES_PROXY_LOG, e.g. /var/log/nginx/access.log
   # single: one literal list, as before. multi: proxy_redis is the logical list
   # prefix; this probe consumes <prefix>:<scope>:c<consumerId> for the Consumers
@@ -204,6 +204,14 @@ sources:
   # Alertflex agent identity for this source: agents.rec_id / client_name.
   suricata_consumer_id: ""             # SOURCES_SURICATA_CONSUMER_ID
   suricata_consumer_name: ""           # SOURCES_SURICATA_CONSUMER_NAME
+
+  # Falco JSON alert log (runtime syscall / Kubernetes audit rules).
+  # File input tails the file; Redis input consumes the list with LPOP.
+  falco_log: ""                        # SOURCES_FALCO_LOG, e.g. /var/log/falco/events.json
+  falco_redis: ""                      # SOURCES_FALCO_REDIS, e.g. log_falco
+  # Alertflex agent identity for this source: agents.rec_id / client_name.
+  falco_consumer_id: ""                # SOURCES_FALCO_CONSUMER_ID
+  falco_consumer_name: ""              # SOURCES_FALCO_CONSUMER_NAME
 
   # OpenShell OCSF JSONL (stdout files or OCSF-JSON stderr).
   openshell_log: ""                    # SOURCES_OPENSHELL_LOG

@@ -60,7 +60,7 @@ int main() {
     std::fclose(proxy.fp); proxy.fp = nullptr;
     CObject::alertflex_enable=true; CObject::opensearch_enable=false;
     CObject::detection_enabled=false; CObject::trace_enabled=false;
-    for (const auto& gateway : {"apisix", "envoy", "kong", "traefik", "higress"}) {
+    for (const auto& gateway : {"apisix", "envoy", "kong"}) {
         proxy.ClearRecords(); proxy.ResetStream();
         const std::string origin=std::string(gateway)+":gateway-1";
         proxy.file_record="{\"request_uri\":\"/test-api/status\",\"request_method\":\"GET\","
@@ -71,5 +71,49 @@ int main() {
         assert(q_api_counters_proxy.pop(observation));
         assert(observation.gateway_origin_id==origin && observation.observation_id=="request-1");
     }
+    // A request refused as unknown_endpoint never reaches the upstream, so the
+    // gateway verdict is the only evidence of the attempt. That is the shadow
+    // API/MCP case and must raise the signal.
+    proxy.ClearRecords(); proxy.ResetStream();
+    proxy.file_record = "{\"request_uri\":\"/shadow/api/v9/export\",\"request_method\":\"POST\","
+                        "\"remote_addr\":\"10.1.1.1\",\"request_id\":\"request-2\","
+                        "\"gateway_origin_id\":\"apisix:gateway-1\",\"status\":403,"
+                        "\"decision\":\"deny\",\"reason_code\":\"endpoint_unknown\","
+                        "\"reason\":\"unknown_endpoint\",\"policy_revision\":\"0123456789abcdef\"}";
+    assert(proxy.ParsJson(1) == 1);
+    Event shadow = proxy.buildEventFromProxy(proxy.ctx);
+    assert(shadow.signal == SIG_SHADOW_API);
+    assert(shadow.policy_reason_code == "endpoint_unknown" && shadow.policy_decision == "deny");
+    assert(shadow.policy_revision == "0123456789abcdef" && shadow.status == 403);
+
+    // A probe that could not decide is an outage, not a finding.
+    proxy.ClearRecords(); proxy.ResetStream();
+    proxy.file_record = "{\"request_uri\":\"/shadow/api/v9/export\",\"request_method\":\"POST\","
+                        "\"request_id\":\"request-3\",\"status\":503,\"decision\":\"error\","
+                        "\"reason_code\":\"availability\",\"reason\":\"policy_unavailable\"}";
+    assert(proxy.ParsJson(1) == 1);
+    Event outage = proxy.buildEventFromProxy(proxy.ctx);
+    assert(outage.signal != SIG_SHADOW_API && outage.policy_decision == "error");
+
+    // A route without the verifier is "not evaluated", never "allowed".
+    proxy.ClearRecords(); proxy.ResetStream();
+    proxy.file_record = "{\"request_uri\":\"/plain\",\"request_method\":\"GET\",\"request_id\":\"request-4\"}";
+    assert(proxy.ParsJson(1) == 1);
+    Event plain = proxy.buildEventFromProxy(proxy.ctx);
+    assert(plain.policy_decision.empty() && plain.policy_reason_code.empty() && plain.signal != SIG_SHADOW_API);
+
+    // Envoy refuses before the upstream, so it publishes the verdict on the
+    // response headers; the request-header pair stays empty.
+    proxy.ClearRecords(); proxy.ResetStream();
+    proxy.file_record = "{\"request_uri\":\"/shadow/v1/x\",\"request_method\":\"POST\","
+                        "\"request_id\":\"request-5\",\"status\":403,"
+                        "\"decision_response\":\"deny\",\"reason_code_response\":\"endpoint_unknown\","
+                        "\"reason_response\":\"unknown_endpoint\",\"policy_revision_response\":\"abc123\"}";
+    assert(proxy.ParsJson(1) == 1);
+    Event envoyShadow = proxy.buildEventFromProxy(proxy.ctx);
+    assert(envoyShadow.signal == SIG_SHADOW_API);
+    assert(envoyShadow.policy_reason_code == "endpoint_unknown" &&
+           envoyShadow.policy_revision == "abc123");
+
     std::cout << "PASS spoofed Host, long JSON lines, partial tails and oversized recovery\n";
 }

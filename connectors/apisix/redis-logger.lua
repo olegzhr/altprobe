@@ -243,6 +243,13 @@ function _M.log(conf, ctx)
         agent_identity_gateway = ctx.altprobe_agent_identity and ctx.altprobe_agent_identity.gateway or "",
         agent_identity_principal = ctx.altprobe_agent_identity and ctx.altprobe_agent_identity.principal or "",
         presidio = ctx.altprobe_presidio,
+        -- Verdict enrichment from the inline verifier. Absent when the route has
+        -- no ctrlprobe plugin: a missing decision is "not evaluated", never
+        -- "allowed". reason_code is the closed vocabulary; reason keeps detail.
+        decision = ctx.altprobe_decision or "",
+        reason_code = ctx.altprobe_reason_code or "",
+        reason = string.sub(ctx.altprobe_reason or "", 1, 128),
+        policy_revision = ctx.altprobe_policy_revision or "",
         mcp_session_id = ngx.var.http_mcp_session_id or "-",
         mcp_method = ctx.mcp_method or "-",
         request_uri = ngx.var.request_uri or "-",

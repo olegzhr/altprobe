@@ -45,6 +45,8 @@ public:
     string consumer_id;
     string consumer_name;
     string presidio_action, presidio_entity, presidio_rule_id;
+    // Verdict from the inline verifier as recorded by the gateway logger.
+    string policy_decision, policy_reason_code, policy_reason, policy_revision;
     bool agent_key_authenticated = false;
     string remote_user; // "-"
     uint64_t event_ts_ms = 0;
@@ -84,6 +86,7 @@ public:
         remote_user.clear();
         authenticated_principal.clear(); authenticated_gateway.clear(); identity_name.clear(); consumer_id.clear(); consumer_name.clear(); agent_key_authenticated = false;
         presidio_action.clear(); presidio_entity.clear(); presidio_rule_id.clear();
+        policy_decision.clear(); policy_reason_code.clear(); policy_reason.clear(); policy_revision.clear();
         time_local.clear();
         event_ts_ms = 0;
         request_original_size = response_original_size = 0;
@@ -168,7 +171,7 @@ public:
     void IsFileModified();
     int ParsJson (int output_type);
     void CreateLogRecord ();
-    Event buildEventFromProxy(const ProxyRecord& ctx);
+    Event buildEventFromProxy(const ProxyRecord& ctx, bool inspect = true);
                                         
     void ClearRecords() {
         ctx.Reset();

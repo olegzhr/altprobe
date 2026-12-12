@@ -44,6 +44,9 @@ public:
     // templates and dashboards keep matching. Empty = no suffix.
     static string project_id;
     inline static string gateway_type = "apisix";
+    // Advertised in metrics so Alertflex only assigns Consumer queues to probes
+    // that actually consume multi-mode lists.
+    inline static string proxy_mode = "single";
     
     // correlator
     static bool detection_enabled;

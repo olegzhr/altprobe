@@ -48,6 +48,14 @@ The log handler runs after the request and records its start time as
 describe the listener. If a trusted authentication plugin sets
 `ctx.altprobe_consumer_id`, the logger records that Consumer ID.
 
+The inline verifier also publishes its verdict: `decision` (`allow`, `deny`,
+`error`), `reason_code` (closed vocabulary, e.g. `endpoint_unknown`,
+`agent_unauthenticated`, `availability`), `reason` (detail) and
+`policy_revision`. Altprobe raises `SIG_SHADOW_API` on
+`reason_code=endpoint_unknown`, because a refused request never reaches the
+upstream and the log is the only evidence of the attempt. Missing fields mean
+the route was not evaluated by policy, never "allowed".
+
 ## Lab and content inspection
 
 Use the [APISIX lab](../../labs/lab_apisix/README.md) and the

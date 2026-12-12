@@ -9,99 +9,82 @@
 
 </div>
 
-Altprobe is a free open-source collector and correlator for AI, MCP, REST API, and gateway traffic. It collects events from AI gateways, normalizes them into OCSF, and sends these events to OCSF-compatible SIEMs. Additionally, it can work as an OTEL traces collector and an ingester of SBOM and vulnerability scan results (CycloneDX). The optional Alertflex integration adds MCP/API inventory, incidents, Alertflex-triggered traces, and access management.
+Altprobe is a free, standalone, open-source security monitoring and observability collector for agentic AI systems, licensed under Apache 2.0. It collects AI gateway traffic, MCP and A2A activity, agent runtime and sandbox events, network observations, OpenTelemetry traces, and CycloneDX scan results. Altprobe normalizes security and audit events into OCSF, correlates supported detection signals, and exports telemetry to OpenSearch, Splunk, or Graylog.
+
+Run Altprobe with your own telemetry sources and SIEM. The optional Alertflex integration adds MCP/API inventory, incident delivery, and on-demand traces.
 
 ## Monitoring architecture
-Altprobe combines gateway, network, sandbox and application telemetry. Collection runs through two independent planes that converge on a single message bus (Redis) and are consumed by the Altprobe collector/correlator:
 
-- **In-band** — the AI/API Gateway with an internal Log Plugin captures HTTP request/response and ships events to Redis.
-- **Out-of-band** — the OpenShell Sandbox (isolated runtime for the AI Agent) and Suricata IDS ship logs through a Python **Shipper** module into Redis.
+Altprobe collects gateway traffic alongside runtime and network observations. Log inputs use files or Redis according to the connector. Instrumented applications and gateways send traces directly to the OTLP receiver.
 
 ```mermaid
-flowchart LR
-    AGENT["🤖 AI Agent"]
+flowchart TB
+    Agent["AI agent"]
+    GW["AI/API gateway<br/>APISIX · Agent Router · Kong"]
 
-    subgraph INBAND["🌐 In-band monitoring"]
-        direction TB
-        subgraph GWNODE["AI/API Gateway"]
-            direction TB
-            GW["Gateway core"]
-            PLUG["Log Plugin<br/>(internal, HTTP request/response)"]
-            GW -->|internal callback| PLUG
-        end
-        LLM["LLM"]
-        MCP["MCP"]
-        GW <-->|requests| LLM
-        GW <-->|requests| MCP
+    subgraph Sources["Runtime and network sensors"]
+        P["Prempti hook for Claude Code"] -->|coding_agent events| F["Falco"]
+        V["gVisor sandbox"] -->|runsc tracepoints<br/>Falco 0.43.x| F
+        H["NVIDIA OpenShell"]
+        N["Suricata IDS"]
     end
 
-    subgraph OUTBAND["🔍 Out-band monitoring"]
-        direction TB
-        SBX["OpenShell Sandbox<br/>(isolated runtime)"]
-        SUR["Suricata IDS"]
-        SHIP["Shipper<br/>(Python module)"]
-        SUR -->|logs| SHIP
-        SBX -->|logs| SHIP
+    subgraph Ingest["Altprobe"]
+        Files["File input"]
+        Redis["Redis input"]
+        OTLP["OTLP trace receiver<br/>gRPC or HTTP"]
+        Events["OCSF events"]
+        Files --> Events
+        Redis --> Events
     end
 
-    subgraph CORE["⚙️ Processing"]
-        direction TB
-        REDIS[("Redis<br/>(message bus)")]
-        A["Altprobe<br/>Collector / Correlator"]
-    end
-
-    SIEM["📊 SIEM<br/>(OCSF)"]
-
-    AGENT -->|requests| GW
-    AGENT -.->|runs in| SBX
-
-    PLUG -->|events| REDIS
-    SHIP -->|events| REDIS
-
-    REDIS -->|read| A
-
-    A -->|OCSF| SIEM
-
-    classDef agent fill:#fce4ec,stroke:#ad1457,color:#880e4f
-    classDef gateway fill:#ede7f6,stroke:#4527a0,color:#311b92
-    classDef inband fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef outband fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef bus fill:#ffebee,stroke:#c62828,color:#b71c1c
-    classDef core fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef sink fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-
-    class AGENT agent
-    class GW,PLUG gateway
-    class LLM,MCP inband
-    class SBX,SUR,SHIP outband
-    class REDIS bus
-    class A core
-    class SIEM sink
+    Agent -->|LLM, MCP and A2A traffic| GW
+    Agent -.-> P
+    Agent -.-> V
+    GW -->|Access logs| Logs["Log records"]
+    F -->|Falco JSON alerts| Logs
+    H -->|Native OCSF| Logs
+    N -->|EVE JSON| Logs
+    Logs -->|Local log files| Files
+    Logs -->|Redis lists| Redis
+    Traces["Instrumented apps and gateways"] -->|OTLP spans| OTLP
+    Events --> SIEM["OpenSearch · Splunk · Graylog"]
+    OTLP -->|Trace export| SIEM
 ```
 
 ## Data flow overview
-The architecture above shows the collection planes; this view details which sources feed Altprobe, what OCSF classes they produce, and where they are delivered. The Ollama / NeMo Guardrails verdict loop and the Alertflex inventory path are shown here as well.
+
+The collector normalizes incoming records, scores supported signals, and exports events and traces to the configured sinks. Guardrails and Alertflex integrations are optional.
 
 ```mermaid
 flowchart LR
-    G[AI/API Gateway] -->|HTTP log records| A
-    N[Suricata IDS] -->|network events| A
-    H[OpenShell Sandbox] -->|system events| A
-    OTLP[OpenTelemetry] -->|OTLP traces| A
-    SBOM[SBOM Pipeline] -->|CycloneDX| A
-    A[Altprobe collector / correlator] -->|Captured LLM content| L[Ollama / NVIDIA NeMo Guardrails]
-    L -->|Asynchronous verdicts| A
-    A -->|OCSF| O[OpenSearch / Splunk / Graylog]
-    A -->|Inventory| C[Alertflex]
+    G["Gateway HTTP logs"] -->|HTTP activity| Events
+    F["Falco runtime alerts<br/>Falco + Prempti<br/>gVisor + Falco 0.43.x"] -->|Falco JSON| Events
+    N["Suricata EVE JSON"] -->|Network and IDS events| Events
+    H["OpenShell native OCSF"] -->|Sandbox events| Events
+    S["Trivy CycloneDX"] -->|Vulnerability findings| Events
+
+    subgraph Altprobe["Altprobe"]
+        Events["OCSF processing and correlation"]
+        Trace["OTLP receiver and trace spool"]
+    end
+
+    T["OpenTelemetry"] -->|gRPC or HTTP| Trace
+    Events -.->|Captured content| Guard["Ollama / NVIDIA NeMo Guardrails"]
+    Guard -.->|Asynchronous verdicts| Events
+    Events -->|OCSF events| SIEM["OpenSearch · Splunk · Graylog"]
+    Trace -->|OTLP/JSON traces| SIEM
+    Events -.->|Inventory and incidents| AF["Alertflex"]
 ```
 
 | Capability | What Altprobe observes |
 |---|---|
-| AI gateway traffic | APISIX, Envoy/Agent Router, Kong, Traefik and Higress request/response metadata, HTTP activity, MCP profile |
+| AI gateway traffic | APISIX, Agent Router (Envoy) and Kong request/response metadata, HTTP activity, MCP profile |
 | MCP and A2A actions | Tool calls, agent-to-agent calls, credential and data-transfer patterns through the internal guard |
 | LLM content | Captured request and response bodies assessed asynchronously by the enabled Ollama and NeMo Guardrails providers, with verdicts recorded as OCSF 6003 evidence |
 | Model provider egress | Suricata with IDS rules flags direct connections to unknown LLM providers outside the AI Gateway — DNS, TLS SNI, HTTP host and flow evidence, including traffic that bypasses the gateway |
 | Agent sandbox | Native OCSF events for process activity, application lifecycle, authentication and policy outcomes, when emitted by the sandbox or workload |
+| Agent runtime | Falco alerts for process, file, network, container and Kubernetes activity. Falco with Prempti adds coding-agent tool-call events. Falco 0.43.x with gVisor captures runtime events from `runsc` sandboxes. Altprobe exports these alerts as OCSF findings and scores mapped rules. |
 | Agent supply chain | Trivy CycloneDX results as OCSF 2002 vulnerability findings per image and asset |
 | Distributed traces | OTLP traces over gRPC/HTTP from AI services, with a durable spool |
 | In-band correlation | Risk scoring for application-layer activity, MITRE ATLAS mapping and optional Alertflex incident delivery |
@@ -124,16 +107,13 @@ provides DNS, TLS SNI, HTTP host and flow metadata, so Altprobe can surface
 activity such as a service or agent contacting a model provider directly —
 including traffic that never passes through the gateway.
 
-Altprobe exports both out-of-band sources directly to the SIEM. The in-band
-correlator processes HTTP and its application-layer detection signals. When a
-Suricata IDS alert includes an HTTP observation, that observation can enter the
-HTTP inspection pipeline.
+Altprobe exports all out-of-band sources directly to the SIEM. The in-band
+correlator processes HTTP and its application-layer detection signals, and also
+scores mapped Falco runtime alerts. When a Suricata IDS alert includes an HTTP
+observation, that observation can enter the HTTP inspection pipeline.
 
-The shared shipper requires the provisioned numeric Alertflex Consumer ID for
-out-of-band attribution. APISIX logs the authenticated Consumer ID when its
-authentication integration supplies one, together with the request start time
-and listener address. For setup and the limits of identity matching, see the
-[provisioning guide](labs/IDENTITY-PROVISIONING.md).
+Deployments that use Alertflex can map authenticated Consumers to runtime and
+network observations. See the [identity provisioning guide](labs/IDENTITY-PROVISIONING.md).
 
 [Suricata lab](labs/lab_suricata/README.md) · [OpenShell lab](labs/lab_openshell/README.md)
 
@@ -146,11 +126,14 @@ receives inventory, incidents and triggered traces.
 
 | Source | Input | OCSF 1.8.0 output | OpenSearch | Splunk HEC | Graylog GELF | Alertflex | Lab |
 |---|---|---|---|---|---|---|---|
-| APISIX, Kong, Traefik, Envoy, Higress | Gateway logs, file or Redis list (`proxy_log` / `proxy_redis`) | 4002 HTTP Activity | yes | yes | yes | incidents | `lab_apisix`, `lab_kong`, `lab_traefik`, `lab_envoy`, `lab_higress` |
+| APISIX, Agent Router (Envoy), Kong | Gateway logs, file or Redis list (`proxy_log` / `proxy_redis`) | 4002 HTTP Activity | yes | yes | yes | incidents | `lab_apisix`, `lab_agent_router`, `lab_kong` |
 | Prebuilt WAF (ModSecurity + OWASP CRS) | CRS verdicts for proxied requests and responses | 2004 Detection Finding | yes | yes | yes | incidents | gateway labs |
 | Internal guard (MCP/A2A semantics) | Parsed request metadata and bodies | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
 | In-band correlator | HTTP, MCP and API events with application-layer detection signals | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
 | Suricata | EVE JSON, file or Redis (`suricata_log` / `suricata_redis`) | 4003 DNS, 4001 network/TLS/flows, 4002 HTTP, 2004 alerts | yes | yes | yes | incidents | `lab_suricata` |
+| Falco | Runtime alerts as Falco JSON, file or Redis (`falco_log` / `falco_redis`) | 2004 Detection Finding | yes | yes | yes | incidents | [`lab_falco`](labs/lab_falco/README.md) |
+| Falco + Prempti | Coding-agent tool events from `coding_agent` in Falco JSONL | 2004 Detection Finding | yes | yes | yes | incidents for mapped rules | [`lab_prempti`](labs/lab_prempti/README.md) |
+| gVisor + Falco 0.43.x | Selected `runsc` tracepoints converted to Falco alerts | 2004 Detection Finding | yes | yes | yes | incidents for mapped rules | [`lab_falco`](labs/lab_falco/README.md) |
 | OpenShell | Native supervisor OCSF-JSON, file or Redis | original OCSF classes (4001, 4002, 4007, 2004, 3002, …) | yes | yes | yes | — | `lab_openshell` native mode |
 | OpenShell simulator | Hand-built OCSF fixture (`unmapped.synthetic=true`) | 0, 1007, 2004, 3002, 4001, 4002, 4007, 5019, 6002, 6003 | yes | yes | yes | — | `lab_openshell` simulator mode |
 | Trivy SBOM | CycloneDX scan output | 2002 Vulnerability Finding | yes | yes | yes | incidents | `lab_sbom` |
@@ -178,9 +161,11 @@ An inventory older than `sources.proxy_assignment_max_age_sec` (10–3600,
 default 75; `SOURCES_PROXY_ASSIGNMENT_MAX_AGE_SEC`) stops queue reads. Multi-mode
 refreshes inventory at half that limit, capped at 60 seconds. The Redis ACL for the
 probe needs `EVAL`, `GET`, `SET` and `LPOP` on the lists and their lease keys
-(`altprobe:reader:{<list key>}`). Assignment lives in Alertflex
-(`agents.probe_name`, API `PUT /api/v1/inventory/{asset}/probe-assignment`).
-`single` keeps the legacy literal list.
+(`altprobe:reader:{<list key>}`). Routing is derived in Alertflex from the live
+set (probes with fresh metrics) and spread by a stable hash; a pin in
+`agents.probe_name`, set through `PUT /api/v1/inventory/{asset}/probe-assignment`,
+applies only while that probe is live, so a stopped probe hands its Consumers
+over automatically. `single` keeps the legacy literal list.
 
 Existing multi-mode deployments should drain their old lists before switching
 both configurations to the scoped keys. A new owner builds its correlation
@@ -214,6 +199,31 @@ entry was created or changed within `correlator.mcp_drift_window_sec`
 (default 1800 seconds, `0` disables) adds `signals.mcp_drift_context`. The
 marker is published as `unmapped.mcp_drift_context` with the object and the age
 of the change.
+
+## Falco runtime alerts
+
+Falco is an out-of-band runtime sensor. Altprobe reads the Falco JSON alert log
+(file) or the Redis list populated by a shipper (`falco_log` / `falco_redis`,
+environment variables `SOURCES_FALCO_LOG` / `SOURCES_FALCO_REDIS`). Every alert
+becomes one OCSF 2004 Detection Finding. Altprobe copies the full `output_fields`
+object to `unmapped.falco` and uses Falco's `output` or its `message` fallback
+for the OCSF message and finding description. File input tails the log and
+follows rotation. Redis input uses `LPOP` like the other sensor sources.
+
+Mapped Falco rule names also enter the correlator through a dedicated queue:
+MCP IPC/process/network/tool/secret rules, A2A agent-card, runtime, message,
+push-notification and artifact rules, and AI Agent lateral movement. Rules that
+do not match a known name are still exported to the SIEM but are not scored.
+The rule-to-signal table is in the source and is intentionally narrow: a Falco
+signature alone is evidence, not an attack verdict.
+
+Set `falco_consumer_id` (`SOURCES_FALCO_CONSUMER_ID`) to the Alertflex
+`agents.rec_id` that owns the workload. That is the same one-pod/one-agent
+identity model used by Suricata and OpenShell; without it, runtime findings
+cannot join the Consumer's API correlation window. Falco priority is mapped to
+OCSF severity (`Critical`/`Alert`/`Emergency` → 5, `Error` → 4, `Warning` → 3,
+`Notice` → 2, informational/debug → 1). No Falco rule file is shipped with
+Altprobe; deploy rules with Falco.
 
 ## Detections
 
@@ -327,22 +337,28 @@ binary digest in `/usr/local/share/altprobe/release-receipt.json`.
 ## Labs
 
 All labs have Docker Compose stacks under [`labs/`](labs/README.md).
-Every lab installs the published Altprobe release package through
-[`labs/common/altprobe/Dockerfile`](labs/common/altprobe/Dockerfile) and verifies it
-against the release `SHA256SUMS`.
+Gateway and source labs install the published Altprobe release package through
+[`labs/common/altprobe/Dockerfile`](labs/common/altprobe/Dockerfile) and verify it
+against the release `SHA256SUMS`; `lab_falco` and `lab_prempti` run the Altprobe
+binary built from the current checkout and verify its hash inside the container.
 Use an artifact built from the same configuration schema as the lab Compose files.
 
 | Lab | Focus |
 |---|---|
 | [`lab_apisix`](labs/lab_apisix/README.md) | APISIX gateway telemetry and the prebuilt WAF |
-| [`lab_envoy`](labs/lab_envoy/README.md) | Envoy AI Gateway |
-| [`lab_higress`](labs/lab_higress/README.md) | Higress gateway |
+| [`lab_agent_router`](labs/lab_agent_router/README.md) | Envoy telemetry for Agent Router with a local demo route |
 | [`lab_kong`](labs/lab_kong/README.md) | Kong OSS |
-| [`lab_traefik`](labs/lab_traefik/README.md) | Traefik |
 | [`lab_nemo`](labs/lab_nemo/README.md) | NeMo Guardrails with LangChain, APISIX and a mock LLM |
 | [`lab_sbom`](labs/lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings |
 | [`lab_suricata`](labs/lab_suricata/README.md) | Suricata TLS, DNS, flow, HTTP and detection findings |
 | [`lab_openshell`](labs/lab_openshell/README.md) | NVIDIA OpenShell OCSF telemetry |
+| [`lab_falco`](labs/lab_falco/README.md) | gVisor file events captured by Falco and stored as OCSF 2004 |
+| [`lab_prempti`](labs/lab_prempti/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch |
+
+Every gateway lab receives two channels: the gateway log stream through the
+log-based collector, and native OTLP traces through a separate `altprobe-otel`
+container (`TRACE_MODE=external`). The OTLP receiver implements the trace
+service only; OTLP logs are not accepted. Source labs do not run a receiver.
 
 ## Configuration
 

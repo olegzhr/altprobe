@@ -19,8 +19,9 @@
 #include <cctype>
 
 namespace {
-// Suricata, OpenShell and other JSONL sensors share the same transport; each derives its
-// own SOURCES_<NAME>_REDIS / SOURCES_<NAME>_LOG keys from the source name.
+// Suricata, OpenShell, Falco and other JSONL sensors share the same transport;
+// each derives its own SOURCES_<NAME>_REDIS / SOURCES_<NAME>_LOG keys from the
+// source name.
 std::string upperName(const std::string& value) {
     std::string result = value;
     for (auto& c : result) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));

@@ -547,6 +547,7 @@ std::string buildExtGuardExplanationJson(const ExtGuardMatch& m) {
     json += ']';
     // Only a provider that names the stopping rail can justify a category.
     if (!m.rail.empty()) json += ",\"rail\":" + q(m.rail);
+    if (!m.degraded.empty()) json += ",\"degraded\":" + q(m.degraded);
     return json + "}";
 }
 
