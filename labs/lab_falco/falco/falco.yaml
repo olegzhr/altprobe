@@ -1,0 +1,17 @@
+# Host Falco 0.43.0. The runner supplies the trace config, runsc root and JSONL path.
+rules_files:
+  - ./falco/rules.yaml
+engine:
+  kind: gvisor
+json_output: true
+json_include_output_property: true
+json_include_output_fields_property: true
+json_include_tags_property: true
+stdout_output:
+  enabled: false
+file_output:
+  enabled: true
+  keep_alive: false
+log_stderr: true
+log_level: info
+priority: warning

@@ -28,7 +28,7 @@ public:
     bool load(const std::string& path);
     SignalType classifyHttpMcpSignal(const std::string& method, const std::string& url,
         const std::string& headers, const std::string& body, const std::string& response,
-        GuardMatch* detail = nullptr) const;
+        GuardMatch* detail = nullptr, bool match_rules = true) const;
     SignalType classifyRestSignal(const std::string& method, const std::string& url,
         const std::string& headers, const std::string& body, const std::string& response,
         GuardMatch* detail = nullptr) const;
@@ -52,7 +52,7 @@ private:
     static Ruleset defaults();
     SignalType inspect(const std::string& method, const std::string& url,
         const std::string& headers, const std::string& body, const std::string& response,
-        bool rest_only, GuardMatch* detail) const;
+        bool rest_only, GuardMatch* detail, bool match_rules = true) const;
 };
 
 extern IntGuard intGuard;

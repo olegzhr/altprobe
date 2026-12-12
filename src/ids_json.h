@@ -131,7 +131,8 @@ inline std::string idsAnswers(const Json& answers) {
 
 inline std::string idsEnvelope(const Event& e, int cls, int activity, const std::string& sensor,
                                const std::string& source_event_type, const std::string& class_fields,
-                               const std::string& source_direction = "") {
+                               const std::string& source_direction = "",
+                               const std::string& extra_unmapped = "") {
     const int category = idsCategoryUid(cls);
     std::string agent;
     if (!e.consumer_id.empty() || !e.consumer_name.empty()) {
@@ -141,6 +142,10 @@ inline std::string idsEnvelope(const Event& e, int cls, int activity, const std:
     std::string unmapped = ",\"unmapped\":{\"source_event_type\":" + jsonQuote(source_event_type);
     if (!source_direction.empty())
         unmapped += ",\"source_direction\":" + jsonQuote(source_direction);
+    // Sensor-specific fields stay inside the same unmapped object. Callers pass
+    // members without the surrounding braces, for example "falco":{...}.
+    if (!extra_unmapped.empty())
+        unmapped += "," + extra_unmapped;
     return "{\"class_name\":" + jsonQuote(idsClassName(cls)) +
         ",\"category_name\":" + jsonQuote(idsCategoryName(category)) +
         ",\"class_uid\":" + std::to_string(cls) +

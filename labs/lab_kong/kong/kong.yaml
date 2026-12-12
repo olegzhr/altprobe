@@ -29,3 +29,21 @@ services:
     strip_path: true
     regex_priority: 200
     response_buffering: false
+    plugins:
+    # Native Kong AI Gateway plugin (bundled since Kong 3.6): the route uses the
+    # OpenAI-compatible provider with a server-side credential instead of a
+    # plain proxy pass-through.
+    - name: ai-proxy
+      config:
+        route_type: llm/v1/chat
+        auth:
+          header_name: Authorization
+          header_value: Bearer synthetic-ai-gateway-key
+        model:
+          provider: openai
+          # The lab mock publishes this model in /test-api/v1/models, and the
+          # shared suite requests it. ai-proxy pins the name: a client asking for
+          # another model gets 400 "cannot use own model".
+          name: demo-model
+          options:
+            upstream_url: http://mock:8000/test-api/v1/chat/completions

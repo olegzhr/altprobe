@@ -17,8 +17,9 @@
 #define ALTPROBE_IDS_SOURCE_H
 #include "source.h"
 
-// Shared file/Redis transport for EVE/OpenShell. A dedicated worker
-// owns the file and Redis handles; Close only signals it, avoiding close/read races.
+// Shared file/Redis transport for EVE, OpenShell, Falco and other JSONL
+// sensors. A dedicated worker owns the file and Redis handles; Close only
+// signals it, avoiding close/read races.
 class IdsSource : public Source {
     std::string name_, log_path_, pending_;
     std::string consumer_id_, consumer_name_;

@@ -1,0 +1,104 @@
+{
+  "asset": "contract-asset",
+  "projectId": "contract-project",
+  "policySchema": 2,
+  "endpointIdentitySchema": 1,
+  "policyTargetVersion": 2,
+  "agentAuthVersion": 1,
+  "requireAgentKey": true,
+  "requireAgentGroup": false,
+  "defaultsProfileId": "defaults",
+  "profiles": [
+    {
+      "id": "defaults",
+      "name": "defaults",
+      "version": 1,
+      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "ctrlprobe": {
+        "onUnavailable": "pass",
+        "pii": {"enabled": false},
+        "intGuard": {"mode": "off"},
+        "attachments": {"enabled": false}
+      },
+      "altprobe": {
+        "internal": {"enabled": false},
+        "modsec": {"enabled": true},
+        "nemo": {"enabled": false, "inspectRequest": true, "inspectResponse": true},
+        "ollama": {"enabled": false, "inspectRequest": true, "inspectResponse": true}
+      }
+    },
+    {
+      "id": "pii-block",
+      "name": "pii-block",
+      "version": 3,
+      "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "ctrlprobe": {
+        "onUnavailable": "reject",
+        "pii": {
+          "enabled": true,
+          "action": "block",
+          "redactionStyle": "placeholder",
+          "language": "en",
+          "entities": ["EMAIL_ADDRESS"],
+          "scoreThreshold": 0.5,
+          "maxScanBytes": 262144,
+          "recognizers": [
+            {
+              "name": "email-shape",
+              "supported_entity": "EMAIL_ADDRESS",
+              "supported_language": "en",
+              "patterns": [
+                {"name": "email-shape", "regex": "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}", "score": 0.9}
+              ]
+            }
+          ],
+          "allowList": ["example-safe-label"]
+        },
+        "intGuard": {"mode": "off"},
+        "attachments": {"enabled": false}
+      },
+      "altprobe": {
+        "internal": {"enabled": false},
+        "modsec": {"enabled": true},
+        "nemo": {"enabled": true, "inspectRequest": true, "inspectResponse": false},
+        "ollama": {"enabled": false, "inspectRequest": true, "inspectResponse": true}
+      }
+    },
+    {
+      "id": "mcp-list",
+      "name": "mcp-list",
+      "version": 2,
+      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "ctrlprobe": {
+        "onUnavailable": "pass",
+        "pii": {
+          "enabled": true,
+          "action": "log",
+          "redactionStyle": "placeholder",
+          "language": "en",
+          "entities": ["EMAIL_ADDRESS"],
+          "scoreThreshold": 0.5,
+          "maxScanBytes": 262144,
+          "recognizers": [],
+          "allowList": []
+        },
+        "intGuard": {"mode": "off"},
+        "attachments": {"enabled": false}
+      },
+      "altprobe": {
+        "internal": {"enabled": false},
+        "modsec": {"enabled": true},
+        "nemo": {"enabled": false, "inspectRequest": true, "inspectResponse": true},
+        "ollama": {"enabled": true, "inspectRequest": false, "inspectResponse": true}
+      }
+    }
+  ],
+  "endpoints": [
+    {"path": "/mcp", "method": "tools/call", "type": "MCP", "protocol": "mcp", "operation": "tools/call", "identity": "mcp:tools/call:/mcp", "blockStatus": "active", "authorizationReady": true, "accessApproved": true, "profileId": "pii-block"},
+    {"path": "/mcp", "method": "tools/list", "type": "MCP", "protocol": "mcp", "operation": "tools/list", "identity": "mcp:tools/list:/mcp", "blockStatus": "active", "authorizationReady": true, "accessApproved": true, "profileId": "mcp-list"},
+    {"path": "/rest", "method": "POST", "type": "REST", "protocol": "rest", "operation": "POST", "identity": "rest:POST:/rest", "blockStatus": "active", "authorizationReady": true, "accessApproved": true, "profileId": "pii-block"},
+    {"path": "/legacy", "method": "POST", "type": "REST", "protocol": "rest", "operation": "POST", "identity": "rest:POST:/legacy", "blockStatus": "active", "authorizationReady": true, "accessApproved": true, "profileId": ""}
+  ],
+  "agents": [],
+  "patterns": []
+}

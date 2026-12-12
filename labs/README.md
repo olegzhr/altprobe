@@ -1,19 +1,19 @@
 # Labs
 
-Nine labs: five gateway stacks and four source/integration scenarios for
+Nine labs with three gateway stacks and six source/integration scenarios for
 Altprobe and OpenSearch.
 
 | Lab | Focus | Native OTEL |
 |---|---|---|
 | [`lab_apisix`](lab_apisix/README.md) | APISIX gateway, prebuilt WAF and MCP/AI traffic | HTTP/protobuf |
-| [`lab_envoy`](lab_envoy/README.md) | Envoy AI Gateway | gRPC |
-| [`lab_higress`](lab_higress/README.md) | Higress | gRPC |
+| [`lab_agent_router`](lab_agent_router/README.md) | Envoy telemetry for Agent Router with a local demo route | gRPC |
 | [`lab_kong`](lab_kong/README.md) | Kong OSS | HTTP |
-| [`lab_traefik`](lab_traefik/README.md) | Traefik | HTTP |
 | [`lab_nemo`](lab_nemo/README.md) | NeMo Guardrails with LangChain and APISIX | No |
 | [`lab_sbom`](lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings | No |
 | [`lab_suricata`](lab_suricata/README.md) | Suricata DNS/TLS/HTTP/flows/IDS alerts -> Redis -> Altprobe | No |
 | [`lab_openshell`](lab_openshell/README.md) | NVIDIA OpenShell native telemetry, or a labelled pipeline simulator | No |
+| [`lab_falco`](lab_falco/README.md) | gVisor file events captured by Falco and delivered as OCSF to OpenSearch | No |
+| [`lab_prempti`](lab_prempti/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch | No |
 
 Each lab uses real integration components with local provider mocks where needed.
 OpenShell additionally needs its external CLI/gateway setup. Run one lab at a
@@ -25,12 +25,39 @@ Identity provisioning is described separately in
 `consumer_id` mapping for OpenShell and one-pod/one-agent + Suricata sidecar
 for Suricata.
 
+## Alertflex control-plane compatibility
+
+Use the APISIX `test-labs/lab_auth_pii` and `test-labs/lab_mvp_e2e` stacks in
+the Alertflex workspace as the reference. A gateway qualifies when a live
+test on a native AI route verifies the full request path:
+
+1. Alertflex issues a separate Virtual API Key (`afk_…`) for each Consumer.
+   The gateway calls ctrlprobe, applies the Alertflex policy verdict, and
+   attributes the request to the verified Consumer.
+2. The gateway replaces the client credential with its configured server-side
+   provider key. Requests from two allowed Consumers reach the same LLM
+   provider with that shared key. Provider-side receipts verify the credential
+   exchange. Exported telemetry identifies each Consumer and omits both secrets.
+3. Missing, invalid and revoked Virtual API Keys are denied before the provider
+   receives a request. Rotation invalidates the old key and keeps the Consumer
+   identity. A valid key still requires permission to use the AI route.
+
+| Gateway | Standalone Altprobe telemetry lab | Optional Alertflex verification |
+|---|---|---|
+| APISIX | [APISIX 3.13.0](lab_apisix/README.md) with `ai-proxy`, Redis logs and OTLP traces. | Workspace reference in `test-labs/lab_auth_pii` and `test-labs/lab_mvp_e2e`. |
+| [Agent Router](https://theagentrouter.ai/) | [Envoy telemetry fixture](lab_agent_router/README.md) with a static demo route, file logs and OTLP traces. | `test-labs/lab_agent_router` exercises the native AI route and Virtual API Key lifecycle with the Kubernetes control plane. |
+| Kong OSS `3.9.1` | [Kong OSS](lab_kong/README.md) with bundled `ai-proxy`, Redis logs and OTLP traces. | `test-labs/lab_gateway_compat` passed with the lab's Lua `alertflex-auth` adapter. |
+
+The autonomous labs above exercise Altprobe's collection and SIEM exports.
+Alertflex verification runs in the separate workspace stacks named in the table.
+
 ## Altprobe image
 
-Every lab installs the published Altprobe release package
+The shared lab image installs the published Altprobe release package
 (`altprobe_1.0.2_amd64.deb`) with the shared
 [`common/altprobe/Dockerfile`](common/altprobe/Dockerfile) and verifies it against
-the release `SHA256SUMS`. Nothing is compiled from a source checkout.
+the release `SHA256SUMS`. `lab_falco` and `lab_prempti` run the Altprobe binary
+built from the current checkout and verify its hash inside the container.
 Gateway labs enable OWASP CRS; `lab_suricata`, `lab_openshell`, `lab_sbom` and
 `lab_nemo` install without it. `lab_sbom` also passes `TRIVY=true` to install
 the Trivy binary.
@@ -46,6 +73,16 @@ after a release is republished rebuild the image without cache
 (`docker build --no-cache -f labs/common/altprobe/Dockerfile ...`), otherwise the
 previous package is reused and the build fails the schema check with a clear
 message.
+
+## Content-check profiles
+
+The gateway labs do not create Alertflex profiles themselves. Profile-aware behavior — per-provider inspection directions, an
+`internal.enabled=false` stage, `degraded` on detector errors and `proxy_mode`
+in metrics — is covered by the workspace labs
+[`test-labs/lab_profiles_pipeline`](../../test-labs/lab_profiles_pipeline/README-RU.md)
+and [`test-labs/lab_policy_contract`](../../test-labs/lab_policy_contract/README-RU.md).
+When a lab enables detectors, `SOURCES_PROXY_MODE=multi` is the only mode that
+makes the probe eligible for Consumer queues in Alertflex.
 
 ## Lab security
 
@@ -86,14 +123,19 @@ python3 -m pip install -r requirements.txt
 LAB_GATEWAY=apisix LAB_INDEX_WAIT=60 python3 run_tests.py
 ```
 
-Use the lab's gateway name for `LAB_GATEWAY`: `apisix`, `envoy`, `kong`,
-`traefik` or `higress`. See [`tests/README.md`](tests/README.md) for
-categories and settings. `lab_suricata`, `lab_openshell`, `lab_sbom` and
-`lab_nemo` contain their own verification scripts.
+Use the lab's gateway name for `LAB_GATEWAY`: `apisix`, `agent_router` or
+`kong`. The name selects the lab's host name, its native trace service name and
+its log transport. See [`tests/README.md`](tests/README.md) for categories and
+settings. `lab_suricata`, `lab_openshell`, `lab_sbom` and `lab_nemo` contain
+their own verification scripts.
 
-Native gateways use a separate `altprobe-otel` container because
-`TRACE_MODE=internal` and `TRACE_MODE=external` are mutually exclusive. Its
-receiver listens on loopback and preserves native trace, span and parent IDs.
+Every gateway lab receives **both** channels: the gateway log stream through the
+log-based `altprobe`, and native OTLP traces through a separate `altprobe-otel`
+container, because `TRACE_MODE=internal` and `TRACE_MODE=external` are mutually
+exclusive. The OTLP receiver listens on loopback in the gateway network
+namespace and preserves native trace, span and parent IDs. Source labs
+(`lab_nemo`, `lab_sbom`, `lab_suricata`, `lab_openshell`, `lab_falco`,
+`lab_prempti`) do not run an OTLP receiver.
 
 ## Refresh assets
 

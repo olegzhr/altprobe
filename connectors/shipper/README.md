@@ -1,7 +1,7 @@
 # Log shipper
 
-Reads line-oriented JSON/JSONL from Suricata and OpenShell and pushes each line
-into a Redis list consumed by Altprobe (`SOURCES_<NAME>_REDIS`).
+Reads line-oriented JSON/JSONL from Suricata, OpenShell and Falco and pushes
+each line into a Redis list consumed by Altprobe (`SOURCES_<NAME>_REDIS`).
 
 Use `connectors/shipper` as the Docker build context and update that path in
 existing Compose files when upgrading. The CLI and configuration format stay

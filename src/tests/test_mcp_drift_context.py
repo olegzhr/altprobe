@@ -73,7 +73,17 @@ class Wire(http.server.BaseHTTPRequestHandler):
 def inventory(last_changed_ms):
     return {
         "asset": "gateway", "projectId": "project",
-        "policyTargetVersion": 2, "agentAuthVersion": 1, "requireAgentKey": True,
+        "policySchema": 2, "policyTargetVersion": 2, "agentAuthVersion": 1, "requireAgentKey": True,
+        "profiles": [{"id": "d1", "name": "defaults", "version": 1, "sha256": "a" * 64,
+                      "ctrlprobe": {"onUnavailable": "pass", "pii": {"enabled": False},
+                                    "intGuard": {"mode": "off"},
+                                    "attachments": {"enabled": False}},
+                      "altprobe": {"internal": {"enabled": False},
+                                   "nemo": {"enabled": False, "inspectRequest": True,
+                                            "inspectResponse": True},
+                                   "ollama": {"enabled": False, "inspectRequest": True,
+                                              "inspectResponse": True}}}],
+        "defaultsProfileId": "d1",
         "endpoints": [], "agents": [],
         "mcp_tools": [{
             "name": TOOL, "description": "lab tool", "endpointPath": "/mcp",

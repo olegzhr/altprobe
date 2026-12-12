@@ -26,9 +26,9 @@ SignalType classifyHttpMcpSignal(
     const std::string& headers,
     const std::string& body,
     const std::string& response,
-    GuardMatch* detail)
+    GuardMatch* detail, bool match_rules)
 {
-    return intGuard.classifyHttpMcpSignal(method, url, headers, body, response, detail);
+    return intGuard.classifyHttpMcpSignal(method, url, headers, body, response, detail, match_rules);
 }
 
 SignalType classifyRestSignal(

@@ -28,6 +28,7 @@
 #include <algorithm>
 
 boost::lockfree::spsc_queue<Event> q_suricata_correlator{4096};
+boost::lockfree::spsc_queue<Event> q_falco_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_proxy_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_modsec_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_ollama_correlator{4096};
@@ -288,6 +289,12 @@ bool Correlator::Go() {
         processEvent(e);
     }
     for (size_t left = q_nemo_correlator.read_available(); left && q_nemo_correlator.pop(e); --left) {
+        processEvent(e);
+    }
+
+    // Falco is a runtime sensor: every mapped alert is correlated, not just
+    // HTTP-context alerts. Its queue is separate to keep the SPSC invariant.
+    for (size_t left = q_falco_correlator.read_available(); left && q_falco_correlator.pop(e); --left) {
         processEvent(e);
     }
     

@@ -188,6 +188,8 @@ struct ExtGuardMatch {
     // for Ollama and for verdicts that name no rail.
     std::string rail;
     std::vector<std::string> categories;
+    // Detectors the content profile requires but this probe does not provide.
+    std::string degraded;
     size_t original_size = 0;
     long duration_ms = 0;
 };
@@ -275,6 +277,15 @@ struct Event {
     bool mcp_drift_context = false;
     long mcp_drift_age_ms = 0;
     std::string policy_inventory_inspection_status;
+
+    // Verdict reported by the gateway's inline verifier (ctrlprobe) and recorded
+    // in the access log. Empty means the route was not evaluated by policy.
+    // reason_code is the closed vocabulary: only endpoint_unknown raises the
+    // shadow-API signal, everything else stays context for correlation.
+    std::string policy_decision;
+    std::string policy_reason_code;
+    std::string policy_reason;
+    std::string policy_revision;
 
     // A2A enrichment mirrors MCP metadata for agent-to-agent traffic.
     std::string a2a_operation;

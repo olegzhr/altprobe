@@ -84,12 +84,12 @@ int main(){
     Peer os,af,gl;CObject::opensearch_url=os.url();CObject::alertflex_url=af.url()+"/api/v1";CObject::alertflex_key="token";CObject::opensearch_user="user";CObject::opensearch_pwd="password";CObject::alertflex_enable=CObject::opensearch_enable=true;
     CObject::graylog_url=gl.url()+"/gelf";CObject::graylog_enable=true;
     {
-        {std::lock_guard<std::mutex> lock(af.mutex);af.responseBody=R"({"asset":"test-asset","projectId":"trace-test","policyTargetVersion":1,"endpoints":[{"path":"/http-test","method":"POST","type":"REST","pipeline":"endpoint-anomaly","logBody":1,"blockStatus":"active"}],"patterns":[]})";}
+        {std::lock_guard<std::mutex> lock(af.mutex);af.responseBody=R"({"asset":"test-asset","projectId":"trace-test","policySchema":2,"policyTargetVersion":1,"profiles":[{"id":"d1","name":"defaults","version":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ctrlprobe":{"onUnavailable":"pass","pii":{"enabled":false},"intGuard":{"mode":"off"},"attachments":{"enabled":false}},"altprobe":{"internal":{"enabled":false},"nemo":{"enabled":false,"inspectRequest":true,"inspectResponse":true},"ollama":{"enabled":false,"inspectRequest":true,"inspectResponse":true}}}],"defaultsProfileId":"d1","endpoints":[{"path":"/http-test","method":"POST","type":"REST","pipeline":"endpoint-anomaly","logBody":1,"blockStatus":"active"}],"patterns":[]})";}
         Filter filter;assert(InventoryIntegrationTest::fetch(filter));Inventory inventory;Http request{};request.url="/http-test";request.http_method="POST";
         Endpoint endpoint;assert(inventory.matchEndpoint(request,TYPE_REST,endpoint));assert(endpoint.pipeline=="endpoint-anomaly");
         auto discovery = [&](const std::string& agent) {
             std::lock_guard<std::mutex> lock(af.mutex);
-            af.responseBody = R"({"asset":"test-asset","projectId":"trace-test","policyTargetVersion":2,"agentAuthVersion":1,"requireAgentKey":false,"agents":[)" + agent + R"(],"endpoints":[],"patterns":[]})";
+            af.responseBody = R"({"asset":"test-asset","projectId":"trace-test","policySchema":2,"policyTargetVersion":2,"profiles":[{"id":"d1","name":"defaults","version":1,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ctrlprobe":{"onUnavailable":"pass","pii":{"enabled":false},"intGuard":{"mode":"off"},"attachments":{"enabled":false}},"altprobe":{"internal":{"enabled":false},"nemo":{"enabled":false,"inspectRequest":true,"inspectResponse":true},"ollama":{"enabled":false,"inspectRequest":true,"inspectResponse":true}}}],"defaultsProfileId":"d1","agentAuthVersion":1,"requireAgentKey":false,"agents":[)" + agent + R"(],"endpoints":[],"patterns":[]})";
         };
         const std::string discovered = R"({"id":"7","assetName":"test-asset","correlationUid":"","blockStatus":"active"})";
         discovery(discovered); assert(InventoryIntegrationTest::fetch(filter));

@@ -1,8 +1,12 @@
-# Envoy → Altprobe
+# Envoy (and Agent Router) → Altprobe
 
 Envoy's Lua HTTP filter captures request/response data and MCP fields into
 dynamic metadata; the JSON access logger writes one line per request. Altprobe
 reads the file through `SOURCES_PROXY_LOG`.
+
+Agent Router is the Envoy AI Gateway data plane, so it uses this connector
+unchanged with `ALTPROBE_GATEWAY_TYPE=envoy`; its Kubernetes control plane is
+covered by `test-labs/lab_agent_router`.
 
 ## Install
 
@@ -29,7 +33,8 @@ principal when the deployment supplies one, otherwise from `remote_addr`.
 
 ## Lab and content inspection
 
-Use the [Envoy lab](../../labs/lab_envoy/README.md) and the
+Use the [Agent Router lab](../../labs/lab_agent_router/README.md) (Envoy data
+plane with the AI route) and the
 [integration catalog](../README.md). Native OTLP uses a separate collector in TRACE_MODE=external; access logs use internal mode.
 Optional Ollama/NeMo inspection is configured on Altprobe through `EXT_GUARD_OLLAMA_*` and `EXT_GUARD_NEMO_*`;
 it consumes the captured request/response bodies and writes OCSF assessments.

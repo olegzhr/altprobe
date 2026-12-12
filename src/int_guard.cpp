@@ -863,11 +863,11 @@ bool IntGuard::load(const std::string& path) {
 
 SignalType IntGuard::inspect(const std::string& method, const std::string& url,
     const std::string& headers, const std::string& body, const std::string& response,
-    bool rest_only, GuardMatch* detail) const {
+    bool rest_only, GuardMatch* detail, bool match_rules) const {
     auto snapshot = std::atomic_load(&ruleset);
     Input in = prepare(method, url, headers, body, response);
     GuardMatch result;
-    result.ruleset_version = snapshot->version;
+    if (match_rules) result.ruleset_version = snapshot->version;
     result.inspection_status = in.status;
     auto finish = [&](SignalType signal) {
         result.signal = signalName(signal);
@@ -968,7 +968,7 @@ SignalType IntGuard::inspect(const std::string& method, const std::string& url,
         }
         return SIG_UNKNOWN;
     };
-    auto signal = matchRules("threat");
+    auto signal = match_rules ? matchRules("threat") : SIG_UNKNOWN;
     result.inspection_status = in.status;
     if (signal != SIG_UNKNOWN) return finish(signal);
     if (!rest_only) {
@@ -1018,7 +1018,7 @@ SignalType IntGuard::inspect(const std::string& method, const std::string& url,
         result.reason = "Bulk export/download workflow activity; not proof of unauthorized data transfer";
         result.confidence = 65; return finish(SIG_REST_DATA_EXFIL);
     }
-    signal = matchRules("context");
+    signal = match_rules ? matchRules("context") : SIG_UNKNOWN;
     result.inspection_status = in.status;
     if (signal != SIG_UNKNOWN) return finish(signal);
     if (in.path.compare(0, 5, "/api/") == 0 || in.path.compare(0, 4, "/v1/") == 0 ||
@@ -1033,8 +1033,9 @@ SignalType IntGuard::inspect(const std::string& method, const std::string& url,
 }
 
 SignalType IntGuard::classifyHttpMcpSignal(const std::string& method, const std::string& url,
-    const std::string& headers, const std::string& body, const std::string& response, GuardMatch* detail) const {
-    return inspect(method, url, headers, body, response, false, detail);
+    const std::string& headers, const std::string& body, const std::string& response,
+    GuardMatch* detail, bool match_rules) const {
+    return inspect(method, url, headers, body, response, false, detail, match_rules);
 }
 SignalType IntGuard::classifyRestSignal(const std::string& method, const std::string& url,
     const std::string& headers, const std::string& body, const std::string& response, GuardMatch* detail) const {

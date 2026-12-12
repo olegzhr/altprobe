@@ -20,6 +20,14 @@ CONFIG = {
     "mcp_protected": os.getenv("LAB_PROFILE", "demo") == "cloud",
     "host_name": "altprobe-" + os.getenv("LAB_GATEWAY", "") + "-lab",
 }
+
+# Gateways whose lab publishes the collector JSON through a shared volume
+# instead of Redis. The tuple is (container, path inside that container).
+FILE_LOGS = {
+    "agent_router": ("lab-agent-router-gateway", "/var/log/envoy/access.log"),
+}
+CONFIG["access_log"] = FILE_LOGS.get(CONFIG["gateway"])
+
 pytestmark = pytest.mark.skipif(not CONFIG["gateway"], reason="Set LAB_GATEWAY for a gateway lab")
 BASE = os.getenv('LAB_BASE', 'http://localhost:9080')
 MOCK = os.getenv('LAB_MOCK_BASE', 'http://localhost:8000')
@@ -39,12 +47,13 @@ def eventually(predicate, timeout=150):
 
 
 def _envoy_access_log_wait(uri, timeout=20):
-    """Envoy lab writes JSON access logs to a volume; Redis is not used."""
-    path = Path(tempfile.gettempdir()) / "altprobe-envoy-access.log"
+    """File-source labs write collector JSON to a volume; Redis is not used."""
+    container, remote = CONFIG["access_log"]
+    path = Path(tempfile.gettempdir()) / ("altprobe-" + CONFIG["gateway"] + "-access.log")
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         subprocess.run(
-            ["docker", "cp", "lab-envoy-gateway:/var/log/envoy/access.log", str(path)],
+            ["docker", "cp", "%s:%s" % (container, remote), str(path)],
             check=False, capture_output=True, text=True,
         )
         try:
@@ -77,7 +86,7 @@ def _envoy_access_log_wait(uri, timeout=20):
 
 @pytest.fixture
 def tap():
-    if CONFIG["gateway"] == "envoy":
+    if CONFIG["access_log"]:
         yield _envoy_access_log_wait
         return
 
@@ -144,6 +153,7 @@ def test_02_capture_and_real_ocsf_ingestion(tap):
     assert response.json()=={'payload':payload,'apikey_forwarded':False}
     event=tap(uri)
     assert event['host_name']==CONFIG['host_name']
+    assert event['request_uri']==uri and event['request_method']=='POST'
     assert json.loads(event['request_body'])==payload
     assert json.loads(event['response_body'])['payload']==payload
 
@@ -169,7 +179,9 @@ def test_03_stream_and_capture(tap):
         total=time.monotonic()-start
     assert b'data: [DONE]' in rest
     assert total-first>.5, 'SSE buffered until completion'
-    assert '[DONE]' in tap(uri)['response_body']
+    event=tap(uri)
+    assert event['request_uri']==uri
+    assert '[DONE]' in event['response_body']
 
 
 def test_04_large_body_is_forwarded_but_capture_is_bounded(tap):

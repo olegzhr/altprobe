@@ -19,6 +19,7 @@
 #include <libdaemon/dpid.h>
 
 #include "proxy.h"
+#include "falco.h"
 #include "suricata.h"
 #include "modsec.h"
 #include "correlator.h"
@@ -40,6 +41,7 @@
 
 Proxy     proxy("proxy_redis", "SOURCES_PROXY_REDIS");
 Modsec    modsec;
+Falco     falco;
 Suricata suricata;
 Openshell openshell;
 Correlator correlator;
@@ -54,9 +56,9 @@ OtlpReceiver otlp_receiver;
  * Thread handles + creation flags (pthread_t is opaque!)
  * ================================================================ */
 
-static pthread_t th_suricata, th_openshell, th_proxy, th_modsec, th_correlator, th_incident, th_filter, th_logs, th_scanner, th_trace, th_metrics;
+static pthread_t th_falco, th_suricata, th_openshell, th_proxy, th_modsec, th_correlator, th_incident, th_filter, th_logs, th_scanner, th_trace, th_metrics;
 
-static int f_suricata = 0, f_openshell = 0, f_proxy = 0, f_modsec = 0, f_correlator = 0, f_incident = 0, f_filter = 0, f_logs = 0, f_scanner = 0, f_trace = 0, f_metrics = 0;
+static int f_falco = 0, f_suricata = 0, f_openshell = 0, f_proxy = 0, f_modsec = 0, f_correlator = 0, f_incident = 0, f_filter = 0, f_logs = 0, f_scanner = 0, f_trace = 0, f_metrics = 0;
 
 /* ================================================================
  * Generic worker thread template
@@ -73,6 +75,7 @@ static void* thread_##name(void* arg) {                          \
     return NULL;                                                 \
 }
 
+DEFINE_THREAD(falco, falco)
 DEFINE_THREAD(suricata, suricata)
 DEFINE_THREAD(openshell, openshell)
 DEFINE_THREAD(proxy,      proxy)
@@ -104,6 +107,7 @@ static bool DeliveryFailed() {
 static bool LoadConfig(int run_mode) {
 
     if (!proxy.GetConfig(run_mode)) return false;
+    if (!falco.GetConfig(run_mode)) return false;
     if (!suricata.GetConfig(run_mode)) return false;
     if (!openshell.GetConfig(run_mode)) return false;
 
@@ -152,6 +156,10 @@ static bool InitThreads() {
     if (nemoGuard.Enabled()) {
         if (!nemoGuard.Open() || pthread_create(&th_nemo_guard, NULL, thread_nemo_guard, NULL)) return false;
         f_nemo_guard = 1;
+    }
+    if (falco.GetStatus()) {
+        if (!falco.Open() || pthread_create(&th_falco, NULL, thread_falco, NULL)) return false;
+        f_falco = 1;
     }
     if (suricata.GetStatus()) {
         if (!suricata.Open() || pthread_create(&th_suricata, NULL, thread_suricata, NULL)) return false;
@@ -226,6 +234,7 @@ static void KillThreads(void) {
     ollamaGuard.Close();
     nemoGuard.Close();
     suricata.Close();
+    falco.Close();
     openshell.Close();
     proxy.Close();
     modsec.Close();
@@ -251,6 +260,7 @@ static void KillThreads(void) {
     stop_thread(th_correlator,  f_correlator,    "correlator");
     stop_thread(th_modsec,       f_modsec,       "modsec");
     stop_thread(th_suricata, f_suricata, "suricata");
+    stop_thread(th_falco, f_falco, "falco");
     stop_thread(th_openshell, f_openshell, "openshell");
     stop_thread(th_proxy,       f_proxy,        "proxy");
 }

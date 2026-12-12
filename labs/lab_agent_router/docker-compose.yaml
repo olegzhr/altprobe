@@ -1,0 +1,253 @@
+services:
+  agent-router-logs-init:
+    image: busybox:1.36
+    container_name: lab-agent-router-logs-init
+    command:
+    - sh
+    - -c
+    - touch /logs/access.log && chmod 0666 /logs/access.log
+    volumes:
+    - agent-router-logs:/logs
+    restart: 'no'
+  mock:
+    build: ./mock
+    container_name: lab-agent-router-mock
+    environment:
+    - LAB_GATEWAY=agent_router
+    - LAB_PROBE_HOST=altprobe-agent_router-lab
+    - LAB_PROFILE=demo
+    restart: unless-stopped
+    expose:
+    - '8000'
+    ports:
+    - 127.0.0.1:8000:8000
+    healthcheck:
+      test:
+      - CMD
+      - python
+      - -c
+      - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status==200
+        else 1)
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  agent-router:
+    build: ./envoy
+    container_name: lab-agent-router-gateway
+    depends_on:
+      agent-router-logs-init:
+        condition: service_completed_successfully
+      mock:
+        condition: service_started
+    ports:
+    - 127.0.0.1:9080:9080
+    - 127.0.0.1:9901:9901
+    volumes:
+    - agent-router-logs:/var/log/envoy
+    restart: unless-stopped
+  opensearch:
+    image: opensearchproject/opensearch:2.19.1
+    container_name: lab-agent-router-opensearch
+    restart: unless-stopped
+    environment:
+    - discovery.type=single-node
+    - DISABLE_SECURITY_PLUGIN=true
+    - OPENSEARCH_JAVA_OPTS=-Xms512m -Xmx512m
+    - bootstrap.memory_lock=true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+    - 127.0.0.1:9200:9200
+    volumes:
+    - opensearch-agent-router-data:/usr/share/opensearch/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - curl -s http://localhost:9200/_cluster/health | grep -q '"status":"green\|"status":"yellow"'
+      interval: 5s
+      timeout: 5s
+      retries: 40
+  opensearch-dashboards:
+    image: opensearchproject/opensearch-dashboards:2.19.1
+    container_name: lab-agent-router-opensearch-dashboards
+    restart: unless-stopped
+    depends_on:
+      opensearch:
+        condition: service_healthy
+      opensearch-dashboards-recover:
+        condition: service_completed_successfully
+    environment:
+    - OPENSEARCH_HOSTS=["http://opensearch:9200"]
+    - DISABLE_SECURITY_DASHBOARDS_PLUGIN=true
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - curl -s -o /dev/null -w '%{http_code}' http://localhost:5601/api/status | grep -q 200
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+  opensearch-dashboards-recover:
+    image: curlimages/curl:8.10.1
+    container_name: lab-agent-router-osd-recover
+    depends_on:
+      opensearch:
+        condition: service_healthy
+    volumes:
+    - ./opensearch:/setup:ro
+    entrypoint:
+    - sh
+    - /setup/recover_stale_kibana.sh
+    environment:
+    - OS_URL=http://opensearch:9200
+    restart: 'no'
+  opensearch-init:
+    image: curlimages/curl:8.10.1
+    container_name: lab-agent-router-opensearch-init
+    depends_on:
+      opensearch:
+        condition: service_healthy
+    volumes:
+    - ./opensearch:/setup:ro
+    entrypoint:
+    - sh
+    - /setup/setup_templates.sh
+    environment:
+    - OS_URL=http://opensearch:9200
+    restart: 'no'
+  opensearch-dashboards-init:
+    image: curlimages/curl:8.10.1
+    container_name: lab-agent-router-dashboards-init
+    depends_on:
+      opensearch-dashboards:
+        condition: service_healthy
+      opensearch-init:
+        condition: service_completed_successfully
+    volumes:
+    - ./opensearch:/setup:ro
+    entrypoint:
+    - sh
+    - /setup/setup_dashboards.sh
+    environment:
+    - OSD_URL=http://opensearch-dashboards:5601
+    restart: 'no'
+  altprobe:
+    build:
+      context: ../..
+      dockerfile: labs/common/altprobe/Dockerfile
+      args:
+        CRS: 'true'
+    platform: linux/amd64
+    network_mode: service:agent-router
+    container_name: lab-agent-router-altprobe
+    depends_on:
+      agent-router-logs-init:
+        condition: service_completed_successfully
+      agent-router:
+        condition: service_started
+      opensearch:
+        condition: service_healthy
+      opensearch-init:
+        condition: service_completed_successfully
+      opensearch-dashboards-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    environment:
+      ALTPROBE_ASSET_NAME: altprobe-agent_router-lab
+      ALTPROBE_PROBE_NAME: altprobe-agent_router-lab
+      # Agent Router is the Envoy AI Gateway data plane, so the collector keeps
+      # the Envoy gateway type and the Envoy file-log contract.
+      ALTPROBE_GATEWAY_TYPE: envoy
+      ALTPROBE_PROJECT_ID: demo-project
+      ALTPROBE_LOG_DEBUG: 'true'
+      ALTPROBE_MODSEC_RULESET: /etc/altprobe/coreruleset
+      ALTPROBE_INT_GUARD: /etc/altprobe/int_guard.yaml
+      ALTPROBE_SBOM_CONFIG: /etc/altprobe/sbom-test.yaml
+      CORRELATOR_DETECTION_ENABLED: 'true'
+      CORRELATOR_ALIAS_TTL: '30'
+      CORRELATOR_ALERT_COOLDOWN: '30'
+      CORRELATOR_ENTITY_TTL: '90'
+      CORRELATOR_CLEANUP_INTERVAL: '100'
+      CORRELATOR_MCP_DRIFT_WINDOW_SEC: '1800'
+      SINKS_ALERTFLEX_TLS_VERIFY: ${SINKS_ALERTFLEX_TLS_VERIFY:-false}
+      SINKS_ALERTFLEX_TLS_CA_FILE: ${SINKS_ALERTFLEX_TLS_CA_FILE:-}
+      SINKS_OPENSEARCH_TLS_VERIFY: ${SINKS_OPENSEARCH_TLS_VERIFY:-false}
+      SINKS_OPENSEARCH_TLS_CA_FILE: ${SINKS_OPENSEARCH_TLS_CA_FILE:-}
+      SINKS_ALERTFLEX_URL: ${ALERTFLEX_URL:-http://mock:8000}
+      SINKS_ALERTFLEX_KEY: ${ALERTFLEX_KEY:-test-key-not-validated-by-mock}
+      SINKS_OPENSEARCH_URL: http://opensearch:9200
+      SINKS_OPENSEARCH_USER: admin
+      SINKS_OPENSEARCH_PWD: admin
+      SINKS_LOKI_URL: ''
+      SOURCES_PROXY_LOG: /var/log/envoy/access.log
+      SOURCES_PROXY_REDIS: ''
+      TRACE_MODE: internal
+      SINKS_OPENSEARCH_TYPES: OCSF,HTTP,OTEL
+      SINKS_TRACE_SPOOL_DIR: /var/lib/altprobe/traces
+    volumes:
+    - trace-spool:/var/lib/altprobe
+    - agent-router-logs:/var/log/envoy:ro
+    image: altprobe-lab-agent-router:local
+  altprobe-otel:
+    image: altprobe-lab-agent-router:local
+    build:
+      context: ../..
+      dockerfile: labs/common/altprobe/Dockerfile
+      args:
+        CRS: 'true'
+    container_name: lab-agent-router-altprobe-otel
+    network_mode: service:agent-router
+    depends_on:
+      agent-router:
+        condition: service_started
+      opensearch-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    volumes:
+    - native-trace-spool:/var/lib/altprobe
+    environment:
+      ALTPROBE_ASSET_NAME: agent_router-native
+      ALTPROBE_PROBE_NAME: agent_router-native
+      ALTPROBE_PROJECT_ID: demo-project
+      ALTPROBE_LOG_DEBUG: 'false'
+      TRACE_MODE: external
+      SINKS_TRACE_SPOOL_DIR: /var/lib/altprobe/traces
+      SOURCES_OTEL_BIND_HOST: 127.0.0.1
+      SOURCES_OTEL_HTTP_PORT: '4318'
+      SOURCES_OTEL_GRPC_PORT: '4317'
+      SOURCES_OTEL_TRUSTED_PEERS: 127.0.0.1,::1
+      SINKS_ALERTFLEX_URL: ''
+      SINKS_ALERTFLEX_KEY: ''
+      SINKS_OPENSEARCH_URL: http://opensearch:9200
+      SINKS_OPENSEARCH_USER: admin
+      SINKS_OPENSEARCH_PWD: admin
+      SINKS_OPENSEARCH_TLS_VERIFY: 'false'
+      SINKS_OPENSEARCH_TYPES: OTEL
+      SOURCES_PROXY_REDIS: ''
+      SOURCES_PROXY_LOG: ''
+      ALTPROBE_SBOM_CONFIG: ''
+  dashboard-ui:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      opensearch-dashboards:
+        condition: service_healthy
+    ports:
+    - 127.0.0.1:5601:5601
+    volumes:
+    - ./opensearch/ui/default.conf:/etc/nginx/conf.d/default.conf:ro
+    - ./opensearch/ui:/usr/share/nginx/html/altprobe-theme:ro
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - wget -q -O /dev/null http://127.0.0.1:5601/api/status
+      interval: 5s
+      timeout: 3s
+      retries: 30
+volumes:
+  opensearch-agent-router-data: null
+  agent-router-logs: null
+  trace-spool: null
+  native-trace-spool: null

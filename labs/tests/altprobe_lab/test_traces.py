@@ -9,6 +9,9 @@ import requests
 BASE = os.getenv('LAB_BASE', 'http://localhost:9080')
 OS = os.getenv('LAB_OS_BASE', 'http://localhost:9200')
 GATEWAY = os.getenv('LAB_GATEWAY', 'apisix')
+# Native span service name is a lab property: Agent Router keeps the Envoy
+# service name, a lab may override it through LAB_NATIVE_SERVICE.
+NATIVE_SERVICE = os.getenv('LAB_NATIVE_SERVICE', GATEWAY + '-native')
 INDEX = 'otel-v1-traces*'
 
 
@@ -63,7 +66,7 @@ def test_native_gateway_preserves_w3c_trace_and_parent_ids():
     docs=eventually(lambda:search({'bool':{'filter':[
         {'term':{'span.trace_id':trace_id}},{'term':{'span.source':'gateway-native'}}]}}))
     assert any(doc['_source']['span'].get('parent_span_id')==parent for doc in docs)
-    assert all(doc['_source']['span']['service_name']==GATEWAY+'-native' for doc in docs)
+    assert all(doc['_source']['span']['service_name']==NATIVE_SERVICE for doc in docs)
     for hit in docs:
         doc=hit['_source'];raw=doc['resourceSpans'][0]['scopeSpans'][0]['spans'][0]
         assert raw['traceId']==trace_id

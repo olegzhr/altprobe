@@ -1,0 +1,13 @@
+- rule: Falco gVisor workload evidence file
+  desc: Python in gVisor opens the lab evidence file for writing
+  condition: evt.type in (open, openat, openat2, creat) and evt.is_open_write=true and fd.name startswith /tmp/falco-gvisor-workload-
+  output: "Falco gVisor evidence file=%fd.name process=%proc.name pid=%proc.pid"
+  priority: WARNING
+  tags: [falco_gvisor_lab, filesystem]
+
+- rule: Falco gVisor sensitive file read
+  desc: Python in gVisor opens the lab's synthetic sensitive fixture for reading
+  condition: evt.type in (open, openat, openat2) and evt.is_open_read=true and fd.name startswith /fixtures/falco-gvisor-sensitive-
+  output: "Falco gVisor fixture read file=%fd.name process=%proc.name pid=%proc.pid"
+  priority: ERROR
+  tags: [falco_gvisor_lab, filesystem]
