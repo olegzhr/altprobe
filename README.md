@@ -22,10 +22,11 @@ flowchart TB
     Agent["AI agent"]
     GW["AI/API gateway<br/>APISIX · Agent Router · Kong"]
 
-    subgraph Sources["Runtime, sandbox and network sources"]
-        P["Prempti hook for Claude Code"] -->|coding_agent events| F["Falco"]
+    subgraph Sources["Runtime, sandbox and network"]
+        P["Prempti hook"] -->|coding_agent events| F["Falco"]
         V["gVisor sandbox"] -->|runsc tracepoints<br/>Falco 0.43.x| F
-        H["Sandbox audit<br/>OpenShell · Docker Sandboxes"]
+        O["OpenShell"]
+        D["Docker Sandboxes"]
         N["Suricata IDS"]
     end
 
@@ -43,7 +44,8 @@ flowchart TB
     Agent -.-> V
     GW -->|Access logs| Logs["Log records"]
     F -->|Falco JSON alerts| Logs
-    H --> Logs
+    O --> Logs
+    D --> Logs
     N -->|EVE JSON| Logs
     Logs -->|Local log files| Files
     Logs -->|Redis lists| Redis
