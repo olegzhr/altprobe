@@ -20,6 +20,7 @@
 
 #include "proxy.h"
 #include "falco.h"
+#include "docker_sandboxes.h"
 #include "suricata.h"
 #include "modsec.h"
 #include "correlator.h"
@@ -42,6 +43,7 @@
 Proxy     proxy("proxy_redis", "SOURCES_PROXY_REDIS");
 Modsec    modsec;
 Falco     falco;
+DockerSandboxes docker_sandboxes;
 Suricata suricata;
 Openshell openshell;
 Correlator correlator;
@@ -59,6 +61,8 @@ OtlpReceiver otlp_receiver;
 static pthread_t th_falco, th_suricata, th_openshell, th_proxy, th_modsec, th_correlator, th_incident, th_filter, th_logs, th_scanner, th_trace, th_metrics;
 
 static int f_falco = 0, f_suricata = 0, f_openshell = 0, f_proxy = 0, f_modsec = 0, f_correlator = 0, f_incident = 0, f_filter = 0, f_logs = 0, f_scanner = 0, f_trace = 0, f_metrics = 0;
+static pthread_t th_docker_sandboxes;
+static int f_docker_sandboxes = 0;
 
 /* ================================================================
  * Generic worker thread template
@@ -76,6 +80,7 @@ static void* thread_##name(void* arg) {                          \
 }
 
 DEFINE_THREAD(falco, falco)
+DEFINE_THREAD(docker_sandboxes, docker_sandboxes)
 DEFINE_THREAD(suricata, suricata)
 DEFINE_THREAD(openshell, openshell)
 DEFINE_THREAD(proxy,      proxy)
@@ -108,6 +113,7 @@ static bool LoadConfig(int run_mode) {
 
     if (!proxy.GetConfig(run_mode)) return false;
     if (!falco.GetConfig(run_mode)) return false;
+    if (!docker_sandboxes.GetConfig(run_mode)) return false;
     if (!suricata.GetConfig(run_mode)) return false;
     if (!openshell.GetConfig(run_mode)) return false;
 
@@ -168,6 +174,11 @@ static bool InitThreads() {
     if (openshell.GetStatus()) {
         if (!openshell.Open() || pthread_create(&th_openshell, NULL, thread_openshell, NULL)) return false;
         f_openshell = 1;
+    }
+    if (docker_sandboxes.GetStatus()) {
+        if (!docker_sandboxes.Open() ||
+            pthread_create(&th_docker_sandboxes, NULL, thread_docker_sandboxes, NULL)) return false;
+        f_docker_sandboxes = 1;
     }
     if (proxy.GetStatus()) {
         if (!proxy.Open() || pthread_create(&th_proxy, NULL, thread_proxy, NULL)) return false;
@@ -236,6 +247,7 @@ static void KillThreads(void) {
     suricata.Close();
     falco.Close();
     openshell.Close();
+    docker_sandboxes.Close();
     proxy.Close();
     modsec.Close();
     correlator.Close();
@@ -262,6 +274,7 @@ static void KillThreads(void) {
     stop_thread(th_suricata, f_suricata, "suricata");
     stop_thread(th_falco, f_falco, "falco");
     stop_thread(th_openshell, f_openshell, "openshell");
+    stop_thread(th_docker_sandboxes, f_docker_sandboxes, "docker-sandboxes");
     stop_thread(th_proxy,       f_proxy,        "proxy");
 }
 

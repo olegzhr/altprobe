@@ -87,6 +87,7 @@ extern boost::lockfree::spsc_queue<Event> q_proxy_correlator;
 extern boost::lockfree::spsc_queue<Event> q_modsec_correlator;
 extern boost::lockfree::spsc_queue<Event> q_ollama_correlator;
 extern boost::lockfree::spsc_queue<Event> q_nemo_correlator;
+extern boost::lockfree::spsc_queue<Event> q_docker_sandboxes_correlator;
 
 bool enqueueCorrelatorEvent(
     boost::lockfree::spsc_queue<Event>& queue,

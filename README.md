@@ -22,10 +22,11 @@ flowchart TB
     Agent["AI agent"]
     GW["AI/API gateway<br/>APISIX · Agent Router · Kong"]
 
-    subgraph Sources["Runtime and network sensors"]
+    subgraph Sources["Runtime, sandbox and network sources"]
         P["Prempti hook for Claude Code"] -->|coding_agent events| F["Falco"]
         V["gVisor sandbox"] -->|runsc tracepoints<br/>Falco 0.43.x| F
         H["NVIDIA OpenShell"]
+        D["Docker Sandboxes"]
         N["Suricata IDS"]
     end
 
@@ -41,12 +42,17 @@ flowchart TB
     Agent -->|LLM, MCP and A2A traffic| GW
     Agent -.-> P
     Agent -.-> V
+    Agent -.-> D
     GW -->|Access logs| Logs["Log records"]
     F -->|Falco JSON alerts| Logs
     H -->|Native OCSF| Logs
     N -->|EVE JSON| Logs
     Logs -->|Local log files| Files
     Logs -->|Redis lists| Redis
+    D --> Audit["Docker AI Governance audit JSONL"]
+    Audit -->|Local audit directory or JSONL spool| Files
+    Audit --> Shipper["Audit shipper"]
+    Shipper -->|Redis list| Redis
     Traces["Instrumented apps and gateways"] -->|OTLP spans| OTLP
     Events --> SIEM["OpenSearch · Splunk · Graylog"]
     OTLP -->|Trace export| SIEM
@@ -62,9 +68,11 @@ flowchart LR
     F["Falco runtime alerts<br/>Falco + Prempti<br/>gVisor + Falco 0.43.x"] -->|Falco JSON| Events
     N["Suricata EVE JSON"] -->|Network and IDS events| Events
     H["OpenShell native OCSF"] -->|Sandbox events| Events
+    D["Docker Sandboxes audit JSONL"] -->|File or Redis| SandboxAudit
     S["Trivy CycloneDX"] -->|Vulnerability findings| Events
 
     subgraph Altprobe["Altprobe"]
+        SandboxAudit["Docker Sandboxes collector"] -->|OCSF audit events and selected risk signals| Events
         Events["OCSF processing and correlation"]
         Trace["OTLP receiver and trace spool"]
     end
@@ -135,6 +143,7 @@ receives inventory, incidents and triggered traces.
 | Falco + Prempti | Coding-agent tool events from `coding_agent` in Falco JSONL | 2004 Detection Finding | yes | yes | yes | incidents for mapped rules | [`lab_prempti`](labs/lab_prempti/README.md) |
 | gVisor + Falco 0.43.x | Selected `runsc` tracepoints converted to Falco alerts | 2004 Detection Finding | yes | yes | yes | incidents for mapped rules | [`lab_falco`](labs/lab_falco/README.md) |
 | OpenShell | Native supervisor OCSF-JSON, file or Redis | original OCSF classes (4001, 4002, 4007, 2004, 3002, …) | yes | yes | yes | — | `lab_openshell` native mode |
+| Docker Sandboxes | Local AI Governance audit directory, JSONL spool, or Redis | 4001, 4002, 6002, 6003, 5019, 2004 and 0 | yes | yes | yes | incidents for correlated signals | [Audit integration](#docker-sandboxes-audit) |
 | OpenShell simulator | Hand-built OCSF fixture (`unmapped.synthetic=true`) | 0, 1007, 2004, 3002, 4001, 4002, 4007, 5019, 6002, 6003 | yes | yes | yes | — | `lab_openshell` simulator mode |
 | Trivy SBOM | CycloneDX scan output | 2002 Vulnerability Finding | yes | yes | yes | incidents | `lab_sbom` |
 | Guardrails (Ollama / NeMo) | Captured request/response bodies | 6003 API Activity | yes | yes | yes | incidents | `lab_nemo` |
@@ -199,6 +208,61 @@ entry was created or changed within `correlator.mcp_drift_window_sec`
 (default 1800 seconds, `0` disables) adds `signals.mcp_drift_context`. The
 marker is published as `unmapped.mcp_drift_context` with the object and the age
 of the change.
+
+## Docker Sandboxes audit
+
+Docker AI Governance can write structured audit records on the host. Point
+`sources.docker_sandboxes_dir` at that directory and set
+`sources.docker_sandboxes_state` to a writable checkpoint file outside it.
+The directory can be mounted read-only. Altprobe imports finalized
+`audit-*.jsonl` files, including files present at startup, and uses the
+checkpoint to skip completed files on restart. A crash during a file may
+replay its prefix. Records retain Docker's audit event ID in `metadata.uid`.
+Use one checkpoint per producer directory.
+
+On Windows, Docker writes to `%LOCALAPPDATA%\DockerSandboxes\sandboxes\logs\auditkit`
+by default. A local Altprobe in WSL can read that directory via `/mnt/c`.
+
+When forwarding from a different host, configure the [shipper](connectors/shipper/README.md#docker-sandboxes-audit-directory)
+and `sources.docker_sandboxes_redis`. A single live JSONL spool can also be
+tailed with `sources.docker_sandboxes_log`. Enable both `OCSF` and `HTTP`
+on the selected sink to receive every mapped class.
+
+Docker policy evaluations and execution outcomes retain their event category,
+decision, enforcement mode and sandbox and session IDs. An enforced deny
+produces `status_id=2`, `policy_blocked=true` and severity 3. This includes local
+or system policy with `enforcement_mode=off`. An `audit`-mode deny is
+informational with `status_id=0`. An allow has `status_id=1`. Records retain
+`deny_reason`, approval reason codes and data-detection entity counts.
+
+Enforced denials and data detections feed the risk engine. A configured Consumer
+links these events to its correlation window. Otherwise the window is scoped
+to the host and sandbox ID. A single enforced denial scores Medium. A denial
+combined with tool or data activity in the same window can reach High or above
+and generate an incident when Alertflex incident delivery is enabled.
+
+Docker account usernames and email addresses are omitted from OCSF, and the
+optional Altprobe Consumer can be configured separately. Structured audit files
+require Docker local audit delivery; a personal account without organization
+governance still writes them for local rules. See [Docker's audit configuration](https://docs.docker.com/ai/governance/organization/audit/).
+
+| Docker audit action | OCSF class |
+|---|---|
+| Network egress and reported execution | 4001 Network Activity |
+| HTTP evaluation | 4002 HTTP Activity |
+| Daemon session lifecycle | 6002 Application Lifecycle |
+| MCP tool, resource, prompt and server activity | 6003 API Activity |
+| Policy synchronization and management | 5019 Device Config State Change |
+| Data detection | 2004 Detection Finding |
+| Filesystem mount evaluation and other audit actions | 0 Base Event |
+
+Limits of the local source: Docker emits no `http_request` records for local
+network rules, so OCSF 4002 requires an organization or cloud HTTP policy; audit
+records never contain request or response bodies. To place the policy decisions
+next to real network evidence, correlate with Suricata (DNS, SNI, flow) on the
+sandbox egress path: a denied host must not appear, an allowed one must. The
+[Docker Sandboxes lab](labs/lab_docker_sandboxes/README.md#suricata-correlation-p1)
+checks that correlation and documents the capture point.
 
 ## Falco runtime alerts
 
@@ -339,8 +403,9 @@ binary digest in `/usr/local/share/altprobe/release-receipt.json`.
 All labs have Docker Compose stacks under [`labs/`](labs/README.md).
 Gateway and source labs install the published Altprobe release package through
 [`labs/common/altprobe/Dockerfile`](labs/common/altprobe/Dockerfile) and verify it
-against the release `SHA256SUMS`; `lab_falco` and `lab_prempti` run the Altprobe
-binary built from the current checkout and verify its hash inside the container.
+against the release `SHA256SUMS`; `lab_falco`, `lab_prempti` and
+`lab_docker_sandboxes` run the Altprobe binary built from the current checkout
+and verify its hash inside the container.
 Use an artifact built from the same configuration schema as the lab Compose files.
 
 | Lab | Focus |
@@ -354,6 +419,7 @@ Use an artifact built from the same configuration schema as the lab Compose file
 | [`lab_openshell`](labs/lab_openshell/README.md) | NVIDIA OpenShell OCSF telemetry |
 | [`lab_falco`](labs/lab_falco/README.md) | gVisor file events captured by Falco and stored as OCSF 2004 |
 | [`lab_prempti`](labs/lab_prempti/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch |
+| [`lab_docker_sandboxes`](labs/lab_docker_sandboxes/README.md) | Docker AI Governance audit files converted to OCSF |
 
 Every gateway lab receives two channels: the gateway log stream through the
 log-based collector, and native OTLP traces through a separate `altprobe-otel`

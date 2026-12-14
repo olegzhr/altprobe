@@ -29,17 +29,6 @@ std::string signalName(SignalType signal);
 
 namespace {
 
-const int STAGE_RUNTIME  = 1 << 0;
-const int STAGE_MCP      = 1 << 1;
-const int STAGE_NETWORK  = 1 << 2;
-const int STAGE_PROVIDER = 1 << 3;
-const int STAGE_PROMPT   = 1 << 4;
-const int STAGE_TOOL     = 1 << 5;
-const int STAGE_LATERAL  = 1 << 6;
-const int STAGE_DATA     = 1 << 7;
-const int STAGE_SHELL    = 1 << 8;
-const int STAGE_REST_API = 1 << 9;
-const int STAGE_A2A      = 1 << 10;
 const size_t MAX_TIMELINE_EVENTS = 24;
 
 // Count active bits in a small mask. This is used to reward multi-stage
@@ -150,6 +139,8 @@ ScoringConfig defaultScoringConfig() {
         {"chains.corporate_data_provider", 0.16},
         {"chains.corporate_data_gateway", 0.20},
         {"chains.corporate_data_runtime_provider", 0.25},
+{"signals.policy_deny", 0.40},
+{"chains.policy_deny_sensitive", 0.40},
         {"chains.a2a_mcp_tool", 0.25},
         {"chains.a2a_rest_data", 0.18},
         {"chains.mcp_tool_runtime_network", 0.25},
@@ -647,6 +638,9 @@ ChainStage stageForSignal(SignalType signal) {
         case SIG_USER_FRAUD_CONTEXT:
             return CHAIN_STAGE_REST_API;
 
+        case SIG_POLICY_DENY:
+            return CHAIN_STAGE_NETWORK;
+
         case SIG_ATTACK_PIPELINE:
         case SIG_PROTOCOL_VIOLATION:
         case SIG_SCANNER:
@@ -669,6 +663,7 @@ std::string sourceName(int source) {
         case 3: return "proxy";
         case 5: return "llm_guard";
         case 4: return "modsec";
+        case 6: return "docker_sandboxes";
         default: return "unknown";
     }
 }
@@ -1022,6 +1017,12 @@ void updateFeatures(Features& f, const Event& e, const FeatureHints* hints) {
             f.stage_mask |= STAGE_REST_API;
             break;
 
+        case SIG_POLICY_DENY:
+            f.policy_deny_count++;
+            f.net_conn_count++;
+            f.stage_mask |= STAGE_NETWORK;
+            break;
+
         case SIG_REST_ENDPOINT_PROBE:
             f.rest_endpoint_probes++;
             f.rest_api_calls++;
@@ -1335,6 +1336,7 @@ bool hasThreatEvidence(const Features& f) {
     // evidence, but it is not proof of an attack. Without at least one
     // threat-bearing indicator, do not let the additive score reach HIGH.
     return f.prompt_injection_count > 0 ||
+        f.policy_deny_count > 0 ||
         f.tool_abuse_count > 0 ||
         f.lateral_movement_count > 0 ||
         f.secret_access_count > 0 ||
@@ -1393,6 +1395,7 @@ double scoreAPI(const Features& f) {
     if (f.provider_usage_count > 0) score += weights.get("signals.ai_provider_usage");
     if (f.ai_gateway_context_count > 0) score += weights.get("signals.ai_gateway_context");
     if (f.corporate_data_context_count > 0) score += weights.get("signals.corporate_data_context");
+    if (f.policy_deny_count > 0) score += weights.get("signals.policy_deny");
     if (f.tool_call_count > 0) score += weights.get("signals.tool_call");
     if (f.prompt_injection_count > 0) score += weights.get("signals.prompt_injection");
     if (f.tool_abuse_count > 0) score += weights.get("signals.tool_abuse");
@@ -1422,6 +1425,9 @@ double scoreAPI(const Features& f) {
 
     if (f.corporate_data_context_count > 0 && provider)
         score += weights.get("chains.corporate_data_provider");
+
+    if (f.policy_deny_count > 0 && (tool || data || mcp))
+        score += weights.get("chains.policy_deny_sensitive");
 
     if (f.corporate_data_context_count > 0 && f.ai_gateway_context_count > 0)
         score += weights.get("chains.corporate_data_gateway");
@@ -1592,6 +1598,10 @@ std::string describeFindingTitle(const Features& f) {
     const bool network = (f.stage_mask & STAGE_NETWORK) != 0;
     const bool provider = (f.stage_mask & STAGE_PROVIDER) != 0;
     const bool tool = (f.stage_mask & STAGE_TOOL) != 0;
+    const bool data = (f.stage_mask & STAGE_DATA) != 0;
+
+    if (f.policy_deny_count > 0 && (tool || data))
+        return "AI agent policy denial on sensitive access";
 
     if (f.corporate_data_context_count > 0 && provider)
         return f.ai_gateway_context_count > 0

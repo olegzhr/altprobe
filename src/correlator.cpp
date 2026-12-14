@@ -33,6 +33,7 @@ boost::lockfree::spsc_queue<Event> q_proxy_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_modsec_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_ollama_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_nemo_correlator{4096};
+boost::lockfree::spsc_queue<Event> q_docker_sandboxes_correlator{4096};
 
 std::atomic<bool> incident_ready{false};
 boost::lockfree::spsc_queue<IncidentEnvelope> q_finding_incident{512};
@@ -289,6 +290,13 @@ bool Correlator::Go() {
         processEvent(e);
     }
     for (size_t left = q_nemo_correlator.read_available(); left && q_nemo_correlator.pop(e); --left) {
+        processEvent(e);
+    }
+
+    // Docker Sandboxes policy decisions: denials and data detections from the
+    // endpoint governance audit feed the same risk engine as runtime sensors.
+    for (size_t left = q_docker_sandboxes_correlator.read_available();
+         left && q_docker_sandboxes_correlator.pop(e); --left) {
         processEvent(e);
     }
 

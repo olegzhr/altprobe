@@ -220,6 +220,14 @@ sources:
   openshell_consumer_id: ""            # SOURCES_OPENSHELL_CONSUMER_ID
   openshell_consumer_name: ""          # SOURCES_OPENSHELL_CONSUMER_NAME
 
+  # Docker AI Governance audit records. Select one input.
+  docker_sandboxes_dir: ""             # SOURCES_DOCKER_SANDBOXES_DIR, finalized audit-*.jsonl
+  docker_sandboxes_log: ""             # SOURCES_DOCKER_SANDBOXES_LOG, one live JSONL spool
+  docker_sandboxes_redis: ""           # SOURCES_DOCKER_SANDBOXES_REDIS, e.g. log_docker_sandboxes
+  docker_sandboxes_state: "/var/lib/altprobe/docker-sandboxes.done"  # SOURCES_DOCKER_SANDBOXES_STATE
+  docker_sandboxes_consumer_id: ""     # SOURCES_DOCKER_SANDBOXES_CONSUMER_ID, optional
+  docker_sandboxes_consumer_name: ""   # SOURCES_DOCKER_SANDBOXES_CONSUMER_NAME
+
   # OTLP trace receiver, active only with trace_mode: external.
   # Its limits and addresses are validated at startup even when the receiver is
   # not active. HTTP POST /v1/traces (JSON or protobuf, gzip) and the gRPC

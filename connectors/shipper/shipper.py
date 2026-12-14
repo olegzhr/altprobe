@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Ship Suricata/OpenShell JSONL files to Altprobe Redis lists.
+"""Ship JSONL files and finalized Docker Sandboxes audit files to Altprobe.
 
 The shipper is deliberately generic: a JSON config lists files, target Redis
 keys and optional event-type filters. It does not run any sensor process.
 
-Identity contract: every shipped record must carry a numeric Alertflex
+Identity contract for Suricata, OpenShell and Falco: records carry a numeric Alertflex
 `agents.rec_id` as `consumer_id` (also written as OCSF `agent.id`). The id may
 come from the source config or from the record; if both are present they must
 match. Missing, malformed, non-numeric or conflicting ids are dropped, matching
@@ -17,7 +17,7 @@ import os
 import signal
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import redis
@@ -36,6 +36,10 @@ class Source:
     identity_map: dict[str, str] | None = None
     offset: int = 0
     inode: int | None = None
+    directory: Path | None = None
+    state_file: Path | None = None
+    completed: set[str] = field(default_factory=set)
+    pending: dict[Path, Source] = field(default_factory=dict)
 
 
 def load_identity_map(value: str, config_path: Path) -> dict[str, str] | None:
@@ -75,18 +79,34 @@ def load_config(path: Path) -> tuple[dict, list[Source]]:
     sources = []
     identity_map = load_identity_map(str(document.get("identity_map", "")), path)
     for name, item in document.get("sources", {}).items():
-        if not item.get("path"):
+        directory = item.get("directory")
+        filename = item.get("path")
+        if not directory and not filename:
             continue
+        mode = str(item.get("normalize", ""))
+        state_file = item.get("state_file")
+        if directory and (filename or mode != "docker_sandboxes" or not state_file):
+            raise ValueError(f"{name}: audit directory requires docker_sandboxes normalization and a state_file")
+        if directory:
+            checkpoint = Path(state_file)
+            checkpoint.parent.mkdir(parents=True, exist_ok=True)
+            checkpoint.touch(exist_ok=True)
+            completed = set(checkpoint.read_text(encoding="utf-8").splitlines())
+        else:
+            checkpoint, completed = None, set()
         sources.append(Source(
             name=name,
-            path=Path(item["path"]),
+            path=Path(filename or directory),
             key=item["redis_key"],
             consumer_id=str(item.get("consumer_id", "")),
             consumer_name=str(item.get("consumer_name", "")),
             host_name=str(item.get("host_name", "")),
-            normalize=str(item.get("normalize", "")),
+            normalize=mode,
             event_types=set(item.get("event_types", [])),
             identity_map=identity_map,
+            directory=Path(directory) if directory else None,
+            state_file=checkpoint,
+            completed=completed,
         ))
     return document, sources
 
@@ -136,6 +156,15 @@ def sandbox_keys(document: dict) -> list[str]:
 
 
 def normalize(source: Source, document: dict) -> dict | None:
+    if source.normalize == "docker_sandboxes":
+        if not isinstance(document.get("audit_event_id"), str) or not document["audit_event_id"]:
+            return None
+        # A Docker account and an Alertflex Consumer are distinct identities.
+        document.pop("user_email", None)
+        document.pop("username", None)
+        if source.host_name:
+            document["hostname"] = source.host_name
+        return document
     if source.host_name:
         document["hostname"] = source.host_name
         document["host_name"] = source.host_name
@@ -184,7 +213,7 @@ def send(client: redis.Redis, source: Source, line: bytes) -> None:
         client.rpush(source.key, line)
 
 
-def tail_once(client: redis.Redis, source: Source) -> bool:
+def tail_once(client: redis.Redis, source: Source, *, finalized: bool = False) -> bool:
     try:
         handle = source.path.open("rb")
     except FileNotFoundError:
@@ -199,8 +228,14 @@ def tail_once(client: redis.Redis, source: Source) -> bool:
         initial_offset = source.offset
         handle.seek(source.offset)
         while True:
-            line = handle.readline()
-            if not line or not line.endswith(b"\n"):
+            line = handle.readline(262146) if finalized else handle.readline()
+            if finalized and (len(line.rstrip(b"\r\n")) > 262144 or
+                              (len(line) == 262146 and not line.endswith(b"\n"))):
+                while line and not line.endswith(b"\n"):
+                    line = handle.readline(262146)
+                source.offset = handle.tell()
+                continue
+            if not line or (not finalized and not line.endswith(b"\n")):
                 # The writer may still be appending this record. Retry from its
                 # beginning; never commit the position inside a JSONL record.
                 break
@@ -216,12 +251,12 @@ def tail_once(client: redis.Redis, source: Source) -> bool:
             document = normalize(source, document)
             if document is None:
                 print(
-                    f"shipper: {source.name}: dropping record without a valid consumer_id",
+                    f"shipper: {source.name}: dropping record without a valid source identity",
                     file=sys.stderr,
                 )
                 source.offset = handle.tell()
                 continue
-            event_type = document.get("event_type")
+            event_type = document.get("action_type" if source.normalize == "docker_sandboxes" else "event_type")
             if source.event_types and (not isinstance(event_type, str) or event_type not in source.event_types):
                 source.offset = handle.tell()
                 continue
@@ -230,6 +265,33 @@ def tail_once(client: redis.Redis, source: Source) -> bool:
             # must not replay the already acknowledged prefix of the file.
             source.offset = handle.tell()
     return source.offset != initial_offset
+
+
+def ship_audit_directory(client: redis.Redis, source: Source) -> bool:
+    assert source.directory is not None and source.state_file is not None
+    changed = False
+    for path in sorted(source.directory.glob("audit-*.jsonl")):
+        if path.name in source.completed or "\n" in path.name or "\r" in path.name:
+            continue
+        if path.is_symlink() or not path.is_file():
+            continue
+        if path not in source.pending:
+            source.pending[path] = replace(source, path=path, inode=None, offset=0)
+        active = source.pending[path]
+        changed |= tail_once(client, active, finalized=True)
+        try:
+            size = path.stat().st_size
+        except FileNotFoundError:
+            del source.pending[path]
+            continue
+        if active.offset == size:
+            with source.state_file.open("a", encoding="utf-8") as state:
+                state.write(f"\n{path.name}\n")
+                state.flush()
+                os.fsync(state.fileno())
+            source.completed.add(path.name)
+            del source.pending[path]
+    return changed
 
 
 def main() -> int:
@@ -242,6 +304,8 @@ def main() -> int:
         print("shipper: no sources configured", file=sys.stderr)
         return 2
     for source in sources:
+        if source.normalize == "docker_sandboxes":
+            continue
         if source.identity_map is not None:
             print(
                 f"shipper: {source.name}: identity_map loaded ({len(source.identity_map)} entries)",
@@ -273,7 +337,7 @@ def main() -> int:
         changed = False
         for source in sources:
             try:
-                changed |= tail_once(client, source)
+                changed |= ship_audit_directory(client, source) if source.directory else tail_once(client, source)
             except redis.RedisError as error:
                 print(f"shipper: redis unavailable: {error}", file=sys.stderr)
                 time.sleep(2)

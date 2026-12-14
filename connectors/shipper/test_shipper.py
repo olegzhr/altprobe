@@ -16,6 +16,26 @@ spec.loader.exec_module(shipper)
 
 
 class ShipperTest(unittest.TestCase):
+    def test_docker_audit_waits_for_finalization_and_remembers_completed_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            config = base / "shipper.json"
+            config.write_text(json.dumps({"sources": {"docker": {
+                "directory": str(base), "normalize": "docker_sandboxes", "redis_key": "audit",
+                "state_file": str(base / "audit.done")}}}))
+            client = Mock()
+            _, (source,) = shipper.load_config(config)
+            temporary = base / "audit-01.tmp"
+            temporary.write_text(json.dumps({"audit_event_id": "doc-1", "user_email": "demo@example.invalid"}))
+            self.assertFalse(shipper.ship_audit_directory(client, source))
+            temporary.rename(base / "audit-01.jsonl")
+            self.assertTrue(shipper.ship_audit_directory(client, source))
+            client.rpush.assert_called_once()
+            self.assertEqual(json.loads(client.rpush.call_args.args[1]), {"audit_event_id": "doc-1"})
+            _, (restarted,) = shipper.load_config(config)
+            self.assertFalse(shipper.ship_audit_directory(client, restarted))
+            self.assertEqual(client.rpush.call_count, 1)
+
     def test_partial_record_and_rotation(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "events.jsonl"

@@ -11,6 +11,7 @@ services:
     extends:
       file: ../lab_falco/compose.yaml
       service: altprobe
+    image: altprobe-lab-prempti:local
     environment:
       ALTPROBE_ASSET_NAME: prempti-lab
       ALTPROBE_PROBE_NAME: prempti-lab
