@@ -1,6 +1,6 @@
 # Log shipper
 
-Reads line-oriented JSON/JSONL from Suricata, OpenShell and Falco and pushes
+Reads line-oriented JSON/JSONL from Suricata, OpenShell, Falco and Docker Sandboxes and pushes
 each line into a Redis list consumed by Altprobe (`SOURCES_<NAME>_REDIS`).
 
 Use `connectors/shipper` as the Docker build context and update that path in
@@ -94,6 +94,35 @@ Offsets are not persisted: restarting the shipper replays existing files.
 An ambiguous Redis acknowledgement can also duplicate a record. This is not
 an exactly-once or durable end-to-end queue. `--once` processes complete lines
 currently available and leaves an unfinished tail for a later invocation.
+
+## Docker Sandboxes audit directory
+
+Run the shipper on the machine that owns the audit files, or mount the
+directory read-only in the shipper container. On Windows the default directory
+is `%LOCALAPPDATA%\DockerSandboxes\sandboxes\logs\auditkit`. Use the expanded
+path in the JSON file. For example, with a read-only mount at `/auditkit`:
+
+```json
+{
+  "redis_host": "redis",
+  "sources": {
+    "docker": {
+      "directory": "/auditkit",
+      "state_file": "/state/docker-audit.done",
+      "normalize": "docker_sandboxes",
+      "redis_key": "log_docker_sandboxes"
+    }
+  }
+}
+```
+
+Mount writable persistent storage at `/state` and configure
+`SOURCES_DOCKER_SANDBOXES_REDIS=log_docker_sandboxes` in Altprobe. The shipper
+reads finalized files, trims Docker account usernames and email fields, and
+advances the checkpoint once Redis acknowledges a file. An interrupted file
+may replay after a process restart. The Docker route accepts source audit
+records without an Alertflex Consumer ID. The other shipper routes retain
+their existing identity checks.
 
 See [OpenShell](../../labs/lab_openshell/README.md) and
 [Suricata](../../labs/lab_suricata/README.md).

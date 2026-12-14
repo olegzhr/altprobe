@@ -15,8 +15,6 @@ import release_metadata
 RELEASE_VERSION = release_metadata.PRODUCT_VERSION
 RELEASE_TAG = 'v' + RELEASE_VERSION
 RELEASE_BASE_URL = 'https://github.com/olegzhr/altprobe/releases/download'
-RELEASE_URL_RE = re.compile(
-    r'https://github\.com/[^/]+/[^/]+/releases/download/v' + re.escape(RELEASE_VERSION) + r'$')
 
 
 def docker(*args: str) -> str:
@@ -41,20 +39,24 @@ def input_digest(lab: Path) -> str:
     return digest.hexdigest()
 
 
-def release_package_digest(timeout: float = 30) -> str:
-    """Resolve the current release assets and return the package digest."""
+def release_package_digest(timeout: float = 30, *, expected: str = '') -> str:
+    """Resolve the release digest, or accept a pin that the image build must verify."""
+    if expected:
+        if not re.fullmatch(r'[0-9a-f]{64}', expected):
+            raise ValueError('ALTPROBE_PACKAGE_SHA256 must be a lowercase SHA-256 digest')
+        return expected
     files = release_metadata.release_files(RELEASE_BASE_URL, RELEASE_VERSION, timeout)
     return files[release_metadata.package_name(RELEASE_VERSION)]['sha256']
 
 
-def release_receipt(container: str) -> dict:
+def release_receipt(container: str, *, run_docker=docker) -> dict:
     """Read the image release receipt and hash the binary that is actually running."""
     script = ('import hashlib,json,pathlib; '
               'p=pathlib.Path("/usr/local/share/altprobe/release-receipt.json"); '
               'r=json.loads(p.read_text()); '
               'r["actual_binary_sha256"]=hashlib.sha256(pathlib.Path("/usr/local/bin/altprobe").read_bytes()).hexdigest(); '
               'print(json.dumps(r))')
-    return json.loads(docker('exec', container, 'python3', '-c', script))
+    return json.loads(run_docker('exec', container, 'python3', '-c', script))
 
 
 def verify_release(receipt: dict) -> None:
@@ -63,13 +65,21 @@ def verify_release(receipt: dict) -> None:
         raise AssertionError('Altprobe image was not installed from the GitHub release')
     if receipt.get('version') != RELEASE_VERSION or receipt.get('release_tag') != RELEASE_TAG:
         raise AssertionError(f'Altprobe image does not contain release {RELEASE_TAG}')
-    if not RELEASE_URL_RE.fullmatch(receipt.get('release_url', '')):
+    if receipt.get('release_url') != f'{RELEASE_BASE_URL}/{RELEASE_TAG}':
         raise AssertionError('Altprobe image was installed from an unexpected release URL')
     for key in ('package_sha256', 'binary_sha256'):
         if not re.fullmatch(r'[0-9a-f]{64}', receipt.get(key, '')):
             raise AssertionError(f'Altprobe release receipt has an invalid {key}')
     if receipt['binary_sha256'] != receipt['actual_binary_sha256']:
         raise AssertionError('Running binary mismatch: installed Altprobe differs from the release receipt')
+
+
+def verify_running_release(container: str, package_sha256: str, *, run_docker=docker) -> dict:
+    receipt = release_receipt(container, run_docker=run_docker)
+    verify_release(receipt)
+    if receipt['package_sha256'] != package_sha256:
+        raise AssertionError('Running image does not contain the current GitHub release package')
+    return receipt
 
 
 def compose_digest(lab: Path, run_id: str) -> str:

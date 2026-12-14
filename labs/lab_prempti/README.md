@@ -41,8 +41,9 @@ OpenSearch as its SIEM.
 
 ## Run
 
-Linux x86-64 or Ubuntu WSL, Docker Engine with Compose v2 and an Altprobe Linux
-binary built from the current sources are required. Prepare the artifacts first.
+Linux x86-64 or Ubuntu WSL and Docker Engine with Compose v2 are required.
+The [shared lab image](../common/altprobe/Dockerfile) installs Altprobe from
+GitHub Release `v1.0.2`. Prepare the workload artifacts first.
 On a machine with access to GitHub and npm run this from the lab directory:
 
 ```bash
@@ -58,16 +59,15 @@ advance if necessary.
 In Linux or WSL, from the lab directory, run:
 
 ```bash
-repo=$(git rev-parse --show-toplevel)
-build="$repo/.local/prempti-build"
-cmake -S "$repo/src" -B "$build" -DCMAKE_BUILD_TYPE=Release
-cmake --build "$build" --parallel 3
-python3 -B run.py --binary "$build/altprobe"
+python3 -B run.py
 ```
 
 The runner uses `unix:///var/run/docker.sock`. Pass `--docker-host` to use another
 local Unix socket. Every run gets its own Compose project name and OpenSearch
 volume. At the end the containers of that run are stopped and the volume is kept.
+Use `--no-build` with a prebuilt `altprobe-lab-prempti:local` image. The runner
+still checks the binary and current package digest. When WSL cannot reach
+GitHub, pass the digest from the published `SHA256SUMS` through `ALTPROBE_PACKAGE_SHA256`.
 
 ## What the check confirms
 
@@ -76,8 +76,8 @@ tool call ID across two sources. First it finds the source Falco JSON with
 `agent.name=claude_code` and `tool.name=Read`. Then it finds the OCSF document of
 the same finding and compares `unmapped.falco.output_fields` with the source
 Falco fields, and `message` plus `finding_info.desc` with the Falco alert text.
-The Altprobe binary hash is compared inside the container before and after the
-check.
+The runner verifies the running Altprobe binary against the GitHub release
+receipt before and after the check.
 
 The `run.json` report, the Falco log, the Claude output, the mock API
 confirmation and a copy of the matched document in

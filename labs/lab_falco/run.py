@@ -19,7 +19,9 @@ sys.dont_write_bytecode = True
 from tests.verify_falco import verify
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common"))
-from native_oci import ports, sha256, source_receipt, stage_libraries
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from lab_support import release_package_digest, verify_running_release
+from native_oci import ports, sha256, source_receipt
 
 
 LAB = Path(__file__).resolve().parent
@@ -53,34 +55,33 @@ def wait_for(predicate, description, timeout=25):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", type=Path, required=True, help="Altprobe built from the current checkout")
     parser.add_argument("--falco", default=Path("/usr/local/bin/falco-0.43.0"), type=Path)
     parser.add_argument("--docker-host", default=f"unix://{NATIVE / 'docker.sock'}")
     parser.add_argument("--trace-config", default=NATIVE / "pod-init.json", type=Path)
     parser.add_argument("--gvisor-root", default=NATIVE / "docker/runtime-runc/moby", type=Path)
     parser.add_argument("--runtime", default="runsc-falco")
+    parser.add_argument("--no-build", action="store_true", help="Use an existing verified release image")
     parser.add_argument("--run-id", default=datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + uuid4().hex[:6])
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,35}", args.run_id):
         parser.error("Use a lowercase run ID of at most 36 characters")
     if not args.docker_host.startswith("unix:///"):
         parser.error("Use a local native Docker Unix socket")
-    if not args.binary.is_file() or not args.falco.is_file():
-        parser.error("Provide the native Altprobe and Falco binaries")
+    if not args.falco.is_file():
+        parser.error("Provide the native Falco binary")
     if not args.trace_config.is_file():
         parser.error("Run setup-native-docker.sh before running the lab")
 
-    binary = args.binary.resolve(strict=True)
     trace = json.loads(args.trace_config.read_text(encoding="utf-8"))
     trace_socket = Path(trace["trace_session"]["sinks"][0]["config"]["endpoint"])
     with (args.trace_config.parent / "lab.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if listening(trace_socket):
             raise RuntimeError(f"Another Falco process is listening on {trace_socket}")
-        return run_lab(args, binary, trace, trace_socket)
+        return run_lab(args, trace, trace_socket)
 
 
-def run_lab(args, binary, trace, trace_socket):
+def run_lab(args, trace, trace_socket):
     run_dir = OUT / args.run_id
     run_dir.mkdir(parents=True)
     print(f"Run directory: {run_dir}", flush=True)
@@ -98,7 +99,6 @@ def run_lab(args, binary, trace, trace_socket):
     env = {**os.environ,
            "LAB_RUN_ID": args.run_id,
            "LAB_RUN_DIR": str(run_dir),
-           "LAB_ALTPROBE_BINARY": str(binary),
            "LAB_RUNTIME": args.runtime,
            "LAB_OS_PORT": str(os_port),
            "LAB_TRANSPORT_PORT": str(transport_port)}
@@ -106,6 +106,10 @@ def run_lab(args, binary, trace, trace_socket):
         env.pop(setting, None)
     docker = ["docker", "--host", args.docker_host]
     compose = [*docker, "compose", "-p", "af-falco-" + args.run_id, "-f", LAB / "compose.yaml"]
+
+    def run_docker(*arguments):
+        return command([*docker, *arguments], env=env).stdout.strip()
+
     events = run_dir / "events.jsonl"
     fixture = run_dir / "fixtures"
     falco = None
@@ -124,8 +128,7 @@ def run_lab(args, binary, trace, trace_socket):
         report.update(
             docker={"name": server["Name"], "version": server["ServerVersion"],
                     "root": server["DockerRootDir"], "host": args.docker_host},
-            source=source_receipt(REPO),
-            altprobe_sha256=sha256(binary),
+            checkout=source_receipt(REPO),
             falco_sha256=sha256(args.falco),
             runsc_sha256=sha256(runsc),
             runsc_version=command([runsc, "--version"]).stdout.splitlines()[0],
@@ -140,7 +143,8 @@ def run_lab(args, binary, trace, trace_socket):
             report.setdefault("lab_sha256", {})[file] = sha256(LAB / file)
         report["opensearch_url"] = f"http://127.0.0.1:{os_port}"
         save()
-        stage_libraries(binary, run_dir / "lib")
+        package_sha256 = release_package_digest(expected=env.get("ALTPROBE_PACKAGE_SHA256", ""))
+        env["ALTPROBE_PACKAGE_SHA256"] = package_sha256
         events.touch(exist_ok=False)
         fixture.mkdir(mode=0o755)
         sample = fixture / f"falco-gvisor-sensitive-{args.run_id}.txt"
@@ -150,9 +154,10 @@ def run_lab(args, binary, trace, trace_socket):
         compose_attempted = True
         with (run_dir / "compose-up.log").open("w") as log:
             subprocess.run(
-                [str(arg) for arg in [*compose, "up", "-d", "--wait", "--wait-timeout", "145",
+                [str(arg) for arg in [*compose, "up", "-d", "--no-build" if args.no_build else "--build",
+                                      "--wait", "--wait-timeout", "145",
                                       "opensearch", "altprobe"]],
-                cwd=LAB, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=170, check=True,
+                cwd=LAB, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=420, check=True,
             )
 
         ready_probe = (
@@ -161,16 +166,12 @@ def run_lab(args, binary, trace, trace_socket):
         )
         wait_for(lambda: command([*compose, "exec", "-T", "altprobe", "sh", "-c", ready_probe],
                                  env=env, check=False).returncode == 0, "Altprobe to open the Falco file")
-        probe_hash_cmd = [*compose, "exec", "-T", "altprobe", "sha256sum", "/opt/altprobe/altprobe"]
-        report["runtime_altprobe_sha256"] = command(probe_hash_cmd, env=env).stdout.split()[0]
-        report["service_images"] = {}
-        for service in ("opensearch", "altprobe"):
-            container = command([*compose, "ps", "-q", service], env=env).stdout.strip()
-            report["service_images"][service] = command([
-                *docker, "inspect", "--format", "{{.Image}}", container
-            ], env=env).stdout.strip()
-        if report["runtime_altprobe_sha256"] != report["altprobe_sha256"]:
-            raise RuntimeError("Altprobe binary in the container differs from the native build")
+        containers = {service: command([*compose, "ps", "-q", service], env=env).stdout.strip()
+                      for service in ("opensearch", "altprobe")}
+        report["service_images"] = {service: run_docker("inspect", "--format", "{{.Image}}", container)
+                                    for service, container in containers.items()}
+        probe_container = containers["altprobe"]
+        report["altprobe_release"] = verify_running_release(probe_container, package_sha256, run_docker=run_docker)
 
         with tempfile.TemporaryDirectory(prefix="falco-tools-", dir=args.trace_config.parent) as tool_dir:
             (Path(tool_dir) / "runsc").symlink_to(runsc)
@@ -213,11 +214,10 @@ def run_lab(args, binary, trace, trace_socket):
                 if falco.wait(timeout=12) != 0:
                     raise RuntimeError("Falco failed to stop cleanly")
 
-        if (command(probe_hash_cmd, env=env).stdout.split()[0] != report["altprobe_sha256"]
-                or sha256(binary) != report["altprobe_sha256"]):
+        if verify_running_release(probe_container, package_sha256, run_docker=run_docker) != report["altprobe_release"]:
             raise RuntimeError("Altprobe binary changed during the lab")
         report["status"] = "PASS"
-    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError) as error:
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, AssertionError) as error:
         report.update(status="FAIL", error=str(error))
         print(f"FAIL: {error}", file=sys.stderr)
     finally:

@@ -18,7 +18,9 @@ from prepare import CACHE, PREMPTI, PREMPTI_SHA256
 LAB = Path(__file__).resolve().parent
 REPO = LAB.parents[1]
 sys.path.insert(0, str(LAB.parent / "common"))
-from native_oci import ports, sha256, source_receipt, stage_libraries
+sys.path.insert(0, str(LAB.parent))
+from lab_support import release_package_digest, verify_running_release
+from native_oci import ports, sha256, source_receipt
 
 
 def verify(evidence, url, run_id, timeout=30):
@@ -83,20 +85,17 @@ def verify(evidence, url, run_id, timeout=30):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--binary", required=True, type=Path, help="Local Linux Altprobe build")
     parser.add_argument("--docker-host", default="unix:///var/run/docker.sock")
+    parser.add_argument("--no-build", action="store_true", help="Use an existing verified release image")
     parser.add_argument("--run-id", default=datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + uuid4().hex[:6])
     args = parser.parse_args()
     if not sys.platform.startswith("linux") or not args.docker_host.startswith("unix:///"):
         parser.error("Use a Linux host or Ubuntu WSL with its native Docker Unix socket")
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,35}", args.run_id):
         parser.error("Use a lowercase run ID up to 36 characters")
-    binary = args.binary.resolve()
     claude = CACHE / "claude"
     receipt = CACHE / "claude.sha256"
     archive = CACHE / PREMPTI
-    if not binary.is_file():
-        parser.error("Provide the native Altprobe built from the current checkout")
     if not all(path.is_file() for path in (claude, receipt, archive)):
         parser.error("Run prepare.py to cache the pinned Claude Code and Prempti binaries first")
     if sha256(archive) != PREMPTI_SHA256 or sha256(claude) != receipt.read_text(encoding="ascii").strip():
@@ -114,7 +113,7 @@ def main():
     http_port, transport_port = ports()
     env = {**os.environ, "LAB_RUN_ID": args.run_id, "LAB_RUN_DIR": str(run_dir),
            "LAB_OS_PORT": str(http_port), "LAB_TRANSPORT_PORT": str(transport_port),
-           "LAB_ALTPROBE_BINARY": str(binary), "LAB_PREMPTI_ARCHIVE": str(archive),
+           "LAB_PREMPTI_ARCHIVE": str(archive),
            "LAB_CLAUDE_BINARY": str(claude), "LAB_UID": str(os.getuid()), "LAB_GID": str(os.getgid())}
     for name in ("DOCKER_CONTEXT", "DOCKER_HOST"):
         env.pop(name, None)
@@ -125,13 +124,16 @@ def main():
         return subprocess.run([str(x) for x in argv], cwd=LAB, env=env, text=True, encoding="utf-8",
                               errors="replace", timeout=timeout, check=check, capture_output=True)
 
+    def run_docker(*arguments):
+        return command([*docker, *arguments]).stdout.strip()
+
     report = {"run_id": args.run_id, "started_at": datetime.now(timezone.utc).isoformat(),
-              "status": "RUNNING", "docker_host": args.docker_host, "altprobe_sha256": sha256(binary),
+              "status": "RUNNING", "docker_host": args.docker_host,
               "claude_sha256": receipt.read_text(encoding="ascii").strip(), "prempti_sha256": PREMPTI_SHA256}
     workload = ""
     started = False
     try:
-        report["source"] = source_receipt(REPO)
+        report["checkout"] = source_receipt(REPO)
         report["lab_sources"] = {name: sha256(LAB / name) for name in (
             "compose.yaml", "prepare.py", "run.py", "workload/run_workload.py", "workload/mock_anthropic.py",
         )}
@@ -140,17 +142,17 @@ def main():
             raise RuntimeError("Select native Docker in the Linux host")
         report["docker_os"] = docker_os
         report["compose_version"] = command([*docker, "compose", "version", "--short"]).stdout.strip()
-        stage_libraries(binary, run_dir / "lib")
+        package_sha256 = release_package_digest(expected=env.get("ALTPROBE_PACKAGE_SHA256", ""))
+        env["ALTPROBE_PACKAGE_SHA256"] = package_sha256
         command([*compose, "config", "--quiet"])
         started = True
-        up = command([*compose, "up", "-d", "--wait", "--wait-timeout", "130", "opensearch", "altprobe"],
-                     check=False, timeout=150)
+        build_flag = "--no-build" if args.no_build else "--build"
+        up = command([*compose, "up", "-d", build_flag, "--wait", "--wait-timeout", "130", "opensearch", "altprobe"],
+                     check=False, timeout=420)
         (run_dir / "compose-up.log").write_text(up.stdout + up.stderr, encoding="utf-8")
         up.check_returncode()
-        hash_command = [*compose, "exec", "-T", "altprobe", "sha256sum", "/opt/altprobe/altprobe"]
-        report["runtime_altprobe_sha256"] = command(hash_command).stdout.split()[0]
-        if report["runtime_altprobe_sha256"] != report["altprobe_sha256"]:
-            raise RuntimeError("Altprobe container did not mount the requested binary")
+        probe_container = command([*compose, "ps", "-q", "altprobe"]).stdout.strip()
+        report["altprobe_release"] = verify_running_release(probe_container, package_sha256, run_docker=run_docker)
 
         created = command([*compose, "run", "-d", "--no-deps", "claude"], timeout=70)
         (run_dir / "workload-start.log").write_text(created.stderr, encoding="utf-8")
@@ -167,10 +169,10 @@ def main():
         report["versions"] = json.loads((evidence / "versions.json").read_text(encoding="utf-8"))
         report["opensearch_url"] = f"http://127.0.0.1:{http_port}"
         report["finding"] = verify(evidence, report["opensearch_url"], args.run_id)
-        if command(hash_command).stdout.split()[0] != report["altprobe_sha256"]:
+        if verify_running_release(probe_container, package_sha256, run_docker=run_docker) != report["altprobe_release"]:
             raise RuntimeError("Altprobe binary changed during the run")
         report["status"] = "PASS"
-    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError) as error:
+    except (OSError, RuntimeError, subprocess.SubprocessError, ValueError, KeyError, AssertionError) as error:
         report.update(status="FAIL", error=str(error))
         if isinstance(error, subprocess.CalledProcessError) and error.stderr:
             report["stderr"] = error.stderr[-4000:]

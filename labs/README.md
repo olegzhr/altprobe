@@ -1,6 +1,6 @@
 # Labs
 
-Nine labs with three gateway stacks and six source/integration scenarios for
+Ten labs with three gateway stacks and seven source/integration scenarios for
 Altprobe and OpenSearch.
 
 | Lab | Focus | Native OTEL |
@@ -14,6 +14,7 @@ Altprobe and OpenSearch.
 | [`lab_openshell`](lab_openshell/README.md) | NVIDIA OpenShell native telemetry, or a labelled pipeline simulator | No |
 | [`lab_falco`](lab_falco/README.md) | gVisor file events captured by Falco and delivered as OCSF to OpenSearch | No |
 | [`lab_prempti`](lab_prempti/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch | No |
+| [`lab_docker_sandboxes`](lab_docker_sandboxes/README.md) | Real Docker AI Governance audit files converted to OCSF (fixtures for CI) | No |
 
 Each lab uses real integration components with local provider mocks where needed.
 OpenShell additionally needs its external CLI/gateway setup. Run one lab at a
@@ -56,8 +57,9 @@ Alertflex verification runs in the separate workspace stacks named in the table.
 The shared lab image installs the published Altprobe release package
 (`altprobe_1.0.2_amd64.deb`) with the shared
 [`common/altprobe/Dockerfile`](common/altprobe/Dockerfile) and verifies it against
-the release `SHA256SUMS`. `lab_falco` and `lab_prempti` run the Altprobe binary
-built from the current checkout and verify its hash inside the container.
+the release `SHA256SUMS`. The Falco, Prempti and Docker Sandboxes runners verify
+the release receipt and the running binary before and after the workload. Docker
+Sandboxes reports `BLOCKED` when the published package lacks its collector.
 Gateway labs enable OWASP CRS; `lab_suricata`, `lab_openshell`, `lab_sbom` and
 `lab_nemo` install without it. `lab_sbom` also passes `TRIVY=true` to install
 the Trivy binary.

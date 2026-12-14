@@ -135,8 +135,24 @@ enum SignalType {
 
     // generic anomaly fallback
     SIG_ANOMALY,
-    SIG_SHADOW_API // observed endpoint absent from managed API inventory
+    SIG_SHADOW_API, // observed endpoint absent from managed API inventory
+    // Endpoint policy denied an agent action (Docker Sandboxes audit).
+    SIG_POLICY_DENY
 };
+
+// Attack-chain stage bits accumulated for one entity window and scored by
+// scoreAPI(). They live here so tests and adapters can build feature state.
+inline constexpr int STAGE_RUNTIME = 1 << 0;
+inline constexpr int STAGE_MCP = 1 << 1;
+inline constexpr int STAGE_NETWORK = 1 << 2;
+inline constexpr int STAGE_PROVIDER = 1 << 3;
+inline constexpr int STAGE_PROMPT = 1 << 4;
+inline constexpr int STAGE_TOOL = 1 << 5;
+inline constexpr int STAGE_LATERAL = 1 << 6;
+inline constexpr int STAGE_DATA = 1 << 7;
+inline constexpr int STAGE_SHELL = 1 << 8;
+inline constexpr int STAGE_REST_API = 1 << 9;
+inline constexpr int STAGE_A2A = 1 << 10;
 
 enum ChainStage {
     CHAIN_STAGE_UNKNOWN = 0,
@@ -224,6 +240,7 @@ struct Event {
     std::string consumer_id;   // Alertflex agents.rec_id (id/consumerId)
     std::string consumer_name; // Alertflex agents.client_name (display only)
     std::string container_id, container_name, pod_id, pod_name, k8s_namespace;
+    std::string sandbox_id;    // Docker audit identity, scoped to the emitting host
     std::string network_evidence, flow_id;
 
     // Logical request/session identity for MCP/A2A and other non-IP transports.
@@ -392,6 +409,7 @@ struct Features {
     int provider_usage_count = 0;
     int ai_gateway_context_count = 0;
     int corporate_data_context_count = 0;
+    int policy_deny_count = 0;
 
     // ---- HTTP / API behavior ----
     int http_patterns = 0;

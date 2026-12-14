@@ -21,14 +21,14 @@ services:
       retries: 45
 
   altprobe:
-    image: ${LAB_PROBE_BASE_IMAGE:-ubuntu:22.04}
+    build:
+      context: ../..
+      dockerfile: labs/common/altprobe/Dockerfile
+      args:
+        CRS: 'false'
+        ALTPROBE_PACKAGE_SHA256: ${ALTPROBE_PACKAGE_SHA256:-}
+    image: altprobe-lab-falco:local
     network_mode: host
-    entrypoint:
-      - /opt/runtime/lib/ld-linux-x86-64.so.2
-      - --library-path
-      - /opt/runtime/lib
-      - /opt/altprobe/altprobe
-    command: [docker]
     environment:
       ALTPROBE_ASSET_NAME: falco-lab
       ALTPROBE_PROBE_NAME: falco-lab
@@ -37,7 +37,7 @@ services:
       ALTPROBE_METRICS_INTERVAL: '0'
       ALTPROBE_MODSEC_RULESET: ''
       ALTPROBE_INT_GUARD: /etc/altprobe/int_guard.yaml
-      ALTPROBE_SBOM_CONFIG: /etc/altprobe/sbom.yaml
+      ALTPROBE_SBOM_CONFIG: ''
       TRACE_MODE: 'off'
       SINKS_ALERTFLEX_URL: ''
       SINKS_ALERTFLEX_KEY: ''
@@ -54,11 +54,7 @@ services:
       SOURCES_FALCO_CONSUMER_NAME: falco-lab-workload
       CORRELATOR_DETECTION_ENABLED: 'false'
     volumes:
-      - '${LAB_ALTPROBE_BINARY:?Set LAB_ALTPROBE_BINARY through run.py}:/opt/altprobe/altprobe:ro'
-      - '${LAB_RUN_DIR:?Set LAB_RUN_DIR through run.py}/lib:/opt/runtime/lib:ro'
-      - '${LAB_RUN_DIR}/events.jsonl:/var/log/falco/events.jsonl:ro'
-      - ../../src/etc/int_guard.yaml:/etc/altprobe/int_guard.yaml:ro
-      - ../../src/etc/sbom.yaml:/etc/altprobe/sbom.yaml:ro
+      - '${LAB_RUN_DIR:?Set LAB_RUN_DIR through run.py}/events.jsonl:/var/log/falco/events.jsonl:ro'
     depends_on:
       opensearch: {condition: service_healthy}
 
