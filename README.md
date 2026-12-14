@@ -25,8 +25,7 @@ flowchart TB
     subgraph Sources["Runtime, sandbox and network sources"]
         P["Prempti hook for Claude Code"] -->|coding_agent events| F["Falco"]
         V["gVisor sandbox"] -->|runsc tracepoints<br/>Falco 0.43.x| F
-        H["NVIDIA OpenShell"]
-        D["Docker Sandboxes"]
+        H["Sandbox audit<br/>OpenShell · Docker Sandboxes"]
         N["Suricata IDS"]
     end
 
@@ -42,17 +41,12 @@ flowchart TB
     Agent -->|LLM, MCP and A2A traffic| GW
     Agent -.-> P
     Agent -.-> V
-    Agent -.-> D
     GW -->|Access logs| Logs["Log records"]
     F -->|Falco JSON alerts| Logs
-    H -->|Native OCSF| Logs
+    H --> Logs
     N -->|EVE JSON| Logs
     Logs -->|Local log files| Files
     Logs -->|Redis lists| Redis
-    D --> Audit["Docker AI Governance audit JSONL"]
-    Audit -->|Local audit directory or JSONL spool| Files
-    Audit --> Shipper["Audit shipper"]
-    Shipper -->|Redis list| Redis
     Traces["Instrumented apps and gateways"] -->|OTLP spans| OTLP
     Events --> SIEM["OpenSearch · Splunk · Graylog"]
     OTLP -->|Trace export| SIEM
@@ -67,12 +61,10 @@ flowchart LR
     G["Gateway HTTP logs"] -->|HTTP activity| Events
     F["Falco runtime alerts<br/>Falco + Prempti<br/>gVisor + Falco 0.43.x"] -->|Falco JSON| Events
     N["Suricata EVE JSON"] -->|Network and IDS events| Events
-    H["OpenShell native OCSF"] -->|Sandbox events| Events
-    D["Docker Sandboxes audit JSONL"] -->|File or Redis| SandboxAudit
+    H["Sandbox events<br/>OpenShell · Docker Sandboxes"] --> Events
     S["Trivy CycloneDX"] -->|Vulnerability findings| Events
 
     subgraph Altprobe["Altprobe"]
-        SandboxAudit["Docker Sandboxes collector"] -->|OCSF audit events and selected risk signals| Events
         Events["OCSF processing and correlation"]
         Trace["OTLP receiver and trace spool"]
     end
