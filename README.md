@@ -63,7 +63,8 @@ flowchart LR
     G["Gateway HTTP logs"] -->|HTTP activity| Events
     F["Falco runtime alerts<br/>Falco + Prempti<br/>gVisor + Falco 0.43.x"] -->|Falco JSON| Events
     N["Suricata EVE JSON"] -->|Network and IDS events| Events
-    H["Sandbox events<br/>OpenShell · Docker Sandboxes"] --> Events
+    O["OpenShell"] --> Events
+    D["Docker Sandboxes"] --> Events
     S["Trivy CycloneDX"] -->|Vulnerability findings| Events
 
     subgraph Altprobe["Altprobe"]
