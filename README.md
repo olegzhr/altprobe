@@ -33,7 +33,7 @@ flowchart TB
         Files["File input"]
         Redis["Redis input"]
         OTLP["OTLP trace receiver<br/>gRPC or HTTP"]
-        Events["Collector and Correlator"]
+        Events["Collector and correlator"]
         Files --> Events
         Redis --> Events
     end
