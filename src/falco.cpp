@@ -205,6 +205,26 @@ std::string langChainReadPath(const Json& fields) {
     return input.kind == 's' && parseBoundedJson(input.text, payload, 16384, 64) ? idsField(payload, "file_path") : "";
 }
 
+void stringifyFalcoCorrelationId(Json& fields) {
+    // Prempti correlation nonces are u64. SIEMs commonly infer signed 64-bit
+    // mappings from JSON integers and reject values above i64::MAX, so keep
+    // the full value in a consistently typed decimal string.
+    auto stringify = [](Json& value) {
+        if (value.kind == 'd')
+            value.kind = 's';
+    };
+    for (auto& child : fields.children) {
+        if (child.first == "correlation.id")
+            stringify(child.second);
+        else if (child.first == "correlation" && child.second.kind == 'o') {
+            for (auto& nested : child.second.children) {
+                if (nested.first == "id")
+                    stringify(nested.second);
+            }
+        }
+    }
+}
+
 std::string falcoFindingFields(const Event& e, const Json& doc, const std::string& source, const std::string& message) {
     const std::string title = e.rule.empty() ? "falco_alert" : e.rule;
     std::string finding_uid = idsField(doc, "uuid");
@@ -297,7 +317,9 @@ std::string falcoOcsfJson(const Event& e, const Json& doc, const Json& fields, i
     // is already bounded by IdsSource; this second cap keeps one alert from
     // dominating an OCSF document and the incident payload limit.
     if (fields.kind == 'o') {
-        const std::string raw_fields = wireJson(fields);
+        Json output_fields = fields;
+        stringifyFalcoCorrelationId(output_fields);
+        const std::string raw_fields = wireJson(output_fields);
         if (raw_fields.size() <= 16384) {
             if (!first)
                 falco_unmapped += ",";

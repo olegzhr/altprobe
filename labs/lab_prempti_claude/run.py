@@ -19,7 +19,7 @@ LAB = Path(__file__).resolve().parent
 REPO = LAB.parents[1]
 sys.path.insert(0, str(LAB.parent / "common"))
 sys.path.insert(0, str(LAB.parent))
-from lab_support import release_package_digest, verify_running_release
+from lab_support import falco_comparable_fields, release_package_digest, verify_running_release
 from native_oci import ports, sha256, source_receipt
 
 
@@ -71,7 +71,7 @@ def verify(evidence, url, run_id, timeout=30):
                     and doc.get("agent") == {"id": "42", "name": "prempti-claude"}
                     and original.get("source") == "coding_agent"
                     and finding.get("title") == "Coding Agent Event Seen"
-                    and any(fields == event["output_fields"]
+                    and any(fields == falco_comparable_fields(event["output_fields"])
                             and doc.get("message") == finding.get("desc") == event["message"]
                             for event in records)):
                 (evidence / "opensearch-finding.json").write_text(

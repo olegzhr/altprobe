@@ -64,8 +64,12 @@ def main():
     evidence = Path("/evidence")
     with tarfile.open("/lab-tools/prempti.tar.gz", "r:gz") as archive:
         archive.extractall(home, filter="data")
+    extracted = [entry for entry in home.iterdir()
+                 if entry.is_dir() and entry.name.startswith("prempti-")]
+    if len(extracted) != 1:
+        raise RuntimeError("Prempti archive must contain one distribution directory")
     prefix = home / ".prempti"
-    (home / "prempti-0.2.1-linux-x86_64").rename(prefix)
+    extracted[0].rename(prefix)
     (prefix / "run").mkdir()
     (prefix / "log").symlink_to(evidence, target_is_directory=True)
     guardrails = os.environ.get("LAB_URL_GUARD") == "1"
@@ -78,10 +82,11 @@ def main():
     user_rules = prefix / "rules/user"
     user_rules.mkdir(exist_ok=True)
     if guardrails:
-        shutil.copyfile("/lab-tools/libcoding_agent.so", prefix / "share/libcoding_agent.so")
-        shutil.copyfile("/lab-tools/rules/seen.yaml", prefix / "rules/seen.yaml")
-        shutil.copyfile("/lab-tools/rules/default/coding_agents_rules.yaml",
-                        prefix / "rules/default/coding_agents_rules.yaml")
+        if Path("/lab-tools/libcoding_agent.so").is_file():
+            shutil.copyfile("/lab-tools/libcoding_agent.so", prefix / "share/libcoding_agent.so")
+            shutil.copyfile("/lab-tools/rules/seen.yaml", prefix / "rules/seen.yaml")
+            shutil.copyfile("/lab-tools/rules/default/coding_agents_rules.yaml",
+                            prefix / "rules/default/coding_agents_rules.yaml")
         shutil.copyfile("/lab/url_guard.yaml", user_rules / "langchain-url-guard.yaml")
     else:
         shutil.copyfile("/lab/review.yaml", user_rules / "langchain-review.yaml")

@@ -3,12 +3,14 @@
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tarfile
 import time
 from urllib.error import URLError
 from urllib.request import build_opener, ProxyHandler, Request
@@ -18,9 +20,14 @@ from uuid import uuid4
 LAB = Path(__file__).resolve().parent
 REPO = LAB.parents[1]
 sys.path[:0] = [str(LAB.parent), str(LAB.parent / "common"), str(LAB.parent / "lab_prempti_claude")]
-from lab_support import release_package_digest, verify_running_release
+from lab_support import falco_comparable_fields, release_package_digest, verify_running_release
 from native_oci import ports, sha256
-from prepare import CACHE, PREMPTI, PREMPTI_SHA256, download
+from prepare import CACHE, download
+
+PREMPTI_VERSION = "0.3.0"
+PREMPTI = f"prempti-{PREMPTI_VERSION}-linux-x86_64.tar.gz"
+PREMPTI_URL = f"https://github.com/olegzhr/prempti/releases/download/v{PREMPTI_VERSION}/{PREMPTI}"
+PREMPTI_SHA256 = "86fa809601a12b1deec3b21016219fdc9e5da40f4fa1be15e2e646ece0a99066"
 
 
 class ReleaseMissingLangChainMapping(RuntimeError):
@@ -45,6 +52,32 @@ def falco_events(path, run_id):
     return [event for event in falco_records(path)
             if event.get("output_fields", {}).get("agent.name") == "langchain"
             and event.get("output_fields", {}).get("agent.session_id") == run_id]
+
+
+def prempti_archive_hashes(archive):
+    suffixes = {
+        "plugin": "share/libcoding_agent.so",
+        "seen": "rules/seen.yaml",
+        "default": "rules/default/coding_agents_rules.yaml",
+    }
+    found = {}
+    with tarfile.open(archive, "r:gz") as package:
+        for member in package.getmembers():
+            if not member.isfile():
+                continue
+            for key, suffix in suffixes.items():
+                if not member.name.endswith(suffix):
+                    continue
+                data = package.extractfile(member)
+                if data is None:
+                    raise RuntimeError(f"Prempti archive member is not readable: {member.name}")
+                digest = hashlib.sha256()
+                for chunk in iter(lambda: data.read(1024 * 1024), b""):
+                    digest.update(chunk)
+                found[key] = digest.hexdigest()
+    if set(found) != set(suffixes):
+        raise RuntimeError("Prempti archive must contain its plugin, default rules and seen rule")
+    return found
 
 
 def expected_events(evidence, run_id):
@@ -88,7 +121,7 @@ def verify(evidence, run_id, port, timeout=40):
             for hit in hits:
                 doc = hit["_source"]
                 fields = doc.get("unmapped", {}).get("falco", {}).get("output_fields")
-                if fields != event["output_fields"]:
+                if fields != falco_comparable_fields(event["output_fields"]):
                     continue
                 if cls != 2004 and doc["class_uid"] == 2004:
                     raise ReleaseMissingLangChainMapping("Published Altprobe does not map LangChain activity classes yet")
@@ -153,7 +186,8 @@ def verify_url_guard(evidence, run_id, plugin_sha256, seen_sha256, default_rules
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prempti", type=Path, default=REPO.parent / "prempti")
-    parser.add_argument("--url-guard-plugin", type=Path, help="Run the URL guardrail test with this locally built Prempti plugin")
+    parser.add_argument("--url-guard", action="store_true", help="Run the URL guardrail test with the released Prempti plugin")
+    parser.add_argument("--url-guard-plugin", type=Path, help="Override the released Prempti plugin with this locally built library")
     parser.add_argument("--run-id", default=datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-") + uuid4().hex[:6])
     args = parser.parse_args()
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,35}", args.run_id):
@@ -169,6 +203,7 @@ def main():
     default_rules = rules / "default/coding_agents_rules.yaml"
     if plugin and (not seen_rules.is_file() or not default_rules.is_file()):
         parser.error("--url-guard-plugin requires rules/seen.yaml and rules/default/coding_agents_rules.yaml in the Prempti checkout")
+    url_guard = args.url_guard or plugin is not None
 
     out = REPO / ".local" / "prempti-langchain" / "runs" / args.run_id
     evidence = out / "evidence"
@@ -185,13 +220,12 @@ def main():
                LAB_UID=str(os.getuid()) if hasattr(os, "getuid") else "1000",
                LAB_GID=str(os.getgid()) if hasattr(os, "getgid") else "1000")
     compose = ("compose", "-p", f"af-langchain-{args.run_id}", "--profile", "workload", "-f", "compose.yaml")
-    if plugin:
+    if url_guard:
         compose += ("-f", "compose.guardrails.yaml")
-        env["LAB_PREMPTI_PLUGIN"] = plugin.as_posix()
-        env["LAB_PREMPTI_RULES"] = rules.as_posix()
-        report["prempti_plugin_sha256"] = sha256(plugin)
-        report["prempti_seen_rules_sha256"] = sha256(seen_rules)
-        report["prempti_default_rules_sha256"] = sha256(default_rules)
+        if plugin:
+            compose += ("-f", "compose.guardrails-plugin.yaml")
+            env["LAB_PREMPTI_PLUGIN"] = plugin.as_posix()
+            env["LAB_PREMPTI_RULES"] = rules.as_posix()
     started = False
 
     def command(*command_args, check=True, timeout=60, log=None):
@@ -206,15 +240,27 @@ def main():
         return command(*command_args).stdout.strip()
 
     try:
-        download(PREMPTI, f"https://github.com/falcosecurity/prempti/releases/download/v0.2.1/{PREMPTI}",
-                 "sha256", PREMPTI_SHA256)
-        if plugin:
+        download(PREMPTI, PREMPTI_URL, "sha256", PREMPTI_SHA256)
+        if url_guard:
+            if plugin:
+                expected_plugin = sha256(plugin)
+                expected_seen = sha256(seen_rules)
+                expected_default = sha256(default_rules)
+                report["prempti_plugin_source"] = "local"
+            else:
+                archive_hashes = prempti_archive_hashes(CACHE / PREMPTI)
+                expected_plugin = archive_hashes["plugin"]
+                expected_seen = archive_hashes["seen"]
+                expected_default = archive_hashes["default"]
+                report["prempti_plugin_source"] = "release"
+            report["prempti_plugin_sha256"] = expected_plugin
+            report["prempti_seen_rules_sha256"] = expected_seen
+            report["prempti_default_rules_sha256"] = expected_default
             command(*compose, "build", "workload", timeout=420, log="build.log")
             started = True
             command(*compose, "run", "--rm", "--no-deps", "workload", timeout=115, log="workload.log")
-            report["url_guard"] = verify_url_guard(evidence, args.run_id, report["prempti_plugin_sha256"],
-                                                   report["prempti_seen_rules_sha256"],
-                                                   report["prempti_default_rules_sha256"])
+            report["url_guard"] = verify_url_guard(evidence, args.run_id, expected_plugin,
+                                                   expected_seen, expected_default)
             report["status"] = "PASS"
             return 0
         pin = release_package_digest(expected=env.get("ALTPROBE_PACKAGE_SHA256", ""))

@@ -17,6 +17,17 @@ RELEASE_TAG = 'v' + RELEASE_VERSION
 RELEASE_BASE_URL = 'https://github.com/olegzhr/altprobe/releases/download'
 
 
+def falco_comparable_fields(fields: dict) -> dict:
+    """Match Falco output_fields after Altprobe emits u64 correlation IDs as text."""
+    comparable = json.loads(json.dumps(fields))
+    if isinstance(comparable.get('correlation.id'), int):
+        comparable['correlation.id'] = str(comparable['correlation.id'])
+    correlation = comparable.get('correlation')
+    if isinstance(correlation, dict) and isinstance(correlation.get('id'), int):
+        correlation['id'] = str(correlation['id'])
+    return comparable
+
+
 def docker(*args: str) -> str:
     result = subprocess.run(['docker', *args], capture_output=True, text=True)
     if result.returncode:
