@@ -2,9 +2,9 @@
 
 # Altprobe
 
-![License](https://shields.io)
-![Live Labs](https://shields.io)
-![AI Assisted](https://shields.io)
+![License](https://img.shields.io/badge/License-Apache%202.0-blue).
+![Live Labs](https://img.shields.io/badge/Live-Labs-brightgreen)
+![AI Assisted](https://img.shields.io/badge/AI-Assisted-blueviolet)
 
 </div>
 
@@ -13,7 +13,7 @@ Altprobe is a free, standalone, open-source security monitoring and observabilit
 Run Altprobe with your own telemetry sources and SIEM. The optional Alertflex integration adds MCP/API inventory, incident delivery, and on-demand traces.
 
 <div align="center">
-  <img src="img/opensearch-dashboard.png" alt="Altprobe OCSF Security Telemetry in OpenSearch" width="850" />
+  <img src="img/ocsf_sources.png" alt="Altprobe OCSF Security Telemetry in OpenSearch" width="850" />
 </div>
 
 ## 5-Minute Quickstart
