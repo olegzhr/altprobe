@@ -35,15 +35,41 @@ def docker(*args: str) -> str:
     return result.stdout.strip()
 
 
+SHARED_LAB_INPUTS = {
+    # These files are used by lab_firecracker_suricata through shared build
+    # contexts, bind mounts and imported OCSF checks.
+    'lab_firecracker_suricata': [
+        ROOT/'labs/lab_suricata/tls',
+        ROOT/'labs/lab_suricata/http',
+        ROOT/'labs/lab_suricata/opensearch',
+        ROOT/'labs/lab_suricata/tests/test_suricata.py',
+        ROOT/'connectors/shipper/Dockerfile',
+        ROOT/'connectors/shipper/shipper.py',
+        ROOT/'ids-rules/suricata.rules',
+    ],
+}
+
+
+def _lab_input_file(path: Path) -> bool:
+    if path.name.startswith('.env'):
+        return False
+    if any(part in {'.local', 'results', 'logs', '__pycache__', '.pytest_cache'} for part in path.parts):
+        return False
+    return (path.name in {'Dockerfile', 'Corefile'}
+            or path.suffix in {'.py', '.sh', '.yaml', '.yml', '.json', '.lua', '.txt', '.co', '.go', '.mod'})
+
+
 def input_digest(lab: Path) -> str:
     """Hash code/config only; ignore runtime evidence, private env and PKI."""
     digest = hashlib.sha256()
     files = [ROOT/'labs/lab_support.py', ROOT/'labs/run_source_lab.py']
     for directory in (lab, ROOT/'labs/common/altprobe'):
-        files += [p for p in directory.rglob('*') if p.is_file()
-                  and not any(part in {'.local', 'results', 'logs', '__pycache__', '.pytest_cache'} for part in p.parts)
-                  and (p.name == 'Dockerfile' or p.suffix in {'.py', '.sh', '.yaml', '.yml', '.json', '.lua', '.txt', '.co'})
-                  and not p.name.startswith('.env')]
+        files += [p for p in directory.rglob('*') if p.is_file() and _lab_input_file(p)]
+    for item in SHARED_LAB_INPUTS.get(lab.name, []):
+        if item.is_dir():
+            files += [p for p in item.rglob('*') if p.is_file() and _lab_input_file(p)]
+        else:
+            files.append(item)
     for path in sorted(set(files), key=lambda p: p.relative_to(ROOT).as_posix()):
         digest.update(path.relative_to(ROOT).as_posix().encode() + b'\0')
         digest.update(hashlib.sha256(path.read_bytes()).digest())
@@ -117,7 +143,7 @@ def load_run(lab: Path) -> dict:
         assert info['State']['StartedAt'] == expected['started_at'], f'{service}: restarted after receipt'
         assert info['Config']['Labels'].get('org.altprobe.lab.run_id') == run['run_id'], f'{service}: wrong run'
         state = info['State']
-        if service == 'agent' or service.endswith('-init'):
+        if service in {'agent', 'firecracker'} or service.endswith('-init'):
             assert state['Status'] in {'running', 'exited'}, f'{service}: unhealthy lifecycle'
             if state['Status'] == 'exited':
                 assert state['ExitCode'] == 0, f'{service}: failed with exit {state["ExitCode"]}'

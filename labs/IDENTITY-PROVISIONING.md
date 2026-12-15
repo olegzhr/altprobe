@@ -55,14 +55,25 @@ needs trusted workload metadata to attribute each event to a Consumer.
 Keep process or session identity separate in a multi-agent pod. A pod's IP
 address can change and is not a Consumer ID.
 
+## Firecracker
+
+For Firecracker network observations, use one TAP device and one Suricata/shipper
+consumer identity per microVM. Capturing a shared host bridge in one sensor mixes
+traffic from different VMs and loses attribution. The
+[Firecracker lab](lab_firecracker_suricata/README.md) uses one microVM, one
+`fc-tap0` and fixture Consumer ID `43`. Scaling to multiple microVMs means
+creating a TAP and configuring the corresponding sensor/consumer for each VM,
+not adding VMs to the same capture point.
+
 ## Lab scope
 
 The [OpenShell lab](lab_openshell/README.md) and
 [Suricata lab](lab_suricata/README.md) use fixture Consumer ID `42` for one
-dedicated source each. They check telemetry ingestion and normalization.
-To validate Alertflex-backed identity, use issued credentials, provision new
-sandbox mappings, and confirm that the authenticated proxy and sandbox
-observations agree on the Consumer ID for each workload.
+dedicated source each. The [Firecracker lab](lab_firecracker_suricata/README.md)
+uses fixture Consumer ID `43` on its per-VM TAP. They check telemetry ingestion
+and normalization. To validate Alertflex-backed identity, use issued credentials,
+provision new sandbox mappings, and confirm that the authenticated proxy and
+sandbox observations agree on the Consumer ID for each workload.
 
 See the [shipper configuration](../connectors/shipper/README.md)
 for supported fields and delivery behavior.

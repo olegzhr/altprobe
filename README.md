@@ -117,7 +117,7 @@ observation, that observation can enter the HTTP inspection pipeline.
 Deployments that use Alertflex can map authenticated Consumers to runtime and
 network observations. See the [identity provisioning guide](labs/IDENTITY-PROVISIONING.md).
 
-[Suricata lab](labs/lab_suricata/README.md) · [OpenShell lab](labs/lab_openshell/README.md)
+[Suricata lab](labs/lab_suricata/README.md) · [Firecracker + Suricata lab](labs/lab_firecracker_suricata/README.md) · [OpenShell lab](labs/lab_openshell/README.md)
 
 ## Sources and SIEM destinations
 
@@ -133,6 +133,7 @@ receives inventory, incidents and triggered traces.
 | Internal guard (MCP/A2A semantics) | Parsed request metadata and bodies | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
 | In-band correlator | HTTP, MCP and API events with application-layer detection signals | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
 | Suricata | EVE JSON, file or Redis (`suricata_log` / `suricata_redis`) | 4003 DNS, 4001 network/TLS/flows, 4002 HTTP, 2004 alerts | yes | yes | yes | incidents | `lab_suricata` |
+| Firecracker + Suricata | One microVM's per-VM TAP captured as EVE JSON (network egress only) | 4003 DNS, 4001 network/TLS/flows, 4002 HTTP, 2004 alerts | yes | yes | yes | incidents | [`lab_firecracker_suricata`](labs/lab_firecracker_suricata/README.md) |
 | Falco | Runtime alerts as Falco JSON, file or Redis (`falco_log` / `falco_redis`) | 2004 Detection Finding | yes | yes | yes | incidents | [`lab_falco_gvisor`](labs/lab_falco_gvisor/README.md) |
 | Falco + Prempti | Coding-agent tool events from `coding_agent` in Falco JSONL | 2004 Detection Finding; 6003 and 1001 for LangChain lifecycle | yes | yes | yes | incidents for mapped rules | [`lab_prempti_claude`](labs/lab_prempti_claude/README.md), [`lab_prempti_langchain`](labs/lab_prempti_langchain/README.md) |
 | gVisor + Falco 0.43.x | Selected `runsc` tracepoints converted to Falco alerts | 2004 Detection Finding | yes | yes | yes | incidents for mapped rules | [`lab_falco_gvisor`](labs/lab_falco_gvisor/README.md) |
@@ -412,6 +413,7 @@ release package before a lab run proves them.
 | [`lab_nemo`](labs/lab_nemo/README.md) | NeMo Guardrails with LangChain, APISIX and a mock LLM |
 | [`lab_sbom`](labs/lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings |
 | [`lab_suricata`](labs/lab_suricata/README.md) | Suricata TLS, DNS, flow, HTTP and detection findings |
+| [`lab_firecracker_suricata`](labs/lab_firecracker_suricata/README.md) | Firecracker microVM network egress on a per-VM TAP, captured by Suricata |
 | [`lab_openshell`](labs/lab_openshell/README.md) | NVIDIA OpenShell OCSF telemetry |
 | [`lab_falco_gvisor`](labs/lab_falco_gvisor/README.md) | gVisor file events captured by Falco and stored as OCSF 2004 |
 | [`lab_prempti_claude`](labs/lab_prempti_claude/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch |
