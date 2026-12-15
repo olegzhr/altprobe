@@ -20,13 +20,14 @@ Altprobe collects gateway traffic alongside runtime and network observations. Lo
 flowchart TB
     Agent["AI agent"]
     GW["AI/API gateway<br/>APISIX · Agent Router · Kong"]
+    Net["Suricata IDS"]
 
-    subgraph Sources["Runtime, sandbox and network"]
+    subgraph Sources["Runtime, Sandbox"]
         P["Prempti hook"] -->|coding_agent events| F["Falco"]
         V["gVisor sandbox"] -->|runsc tracepoints<br/>Falco 0.43.x| F
         O["OpenShell"]
         D["Docker Sandboxes"]
-        N["Suricata IDS"]
+        E["E2B"]
     end
 
     subgraph Ingest["Altprobe"]
@@ -45,7 +46,8 @@ flowchart TB
     F -->|Falco JSON alerts| Logs
     O -->|Native OCSF| Logs
     D -->|Audit JSONL| Logs
-    N -->|EVE JSON| Logs
+    E -->|Audit JSONL| Logs
+    Net -->|EVE JSON| Logs
     Logs -->|Local log files| Files
     Logs -->|Redis lists| Redis
     Traces["Instrumented apps and gateways"] -->|OTLP spans| OTLP
