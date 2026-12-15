@@ -22,7 +22,7 @@ flowchart LR
 
 The tested route uses `SOURCES_FALCO_LOG`. A deployment that ships the same
 Falco JSON through Redis can use `SOURCES_FALCO_REDIS`. See the
-[Prempti lab](../lab_prempti/README.md) for a coding agent's tool request and result.
+[Claude Code lab](../lab_prempti_claude/README.md) for a coding agent's tool request and result.
 
 ## Verified combination
 
@@ -59,7 +59,7 @@ The dedicated Docker daemon must have `python:3.12-slim`, `ubuntu:22.04` and
 `opensearchproject/opensearch:2.19.1` available. A cold Compose run pulls them.
 If the images are already cached in Docker Desktop, move them between daemons
 with `docker image save` and `docker image load`.
-Use `--no-build` to run a prebuilt `altprobe-lab-falco:local` image on the native
+Use `--no-build` to run a prebuilt `altprobe-lab-falco-gvisor:local` image on the native
 daemon. The runner still checks the binary and the current package digest. When
 WSL cannot reach GitHub, pass the digest from the published `SHA256SUMS` through
 `ALTPROBE_PACKAGE_SHA256`.

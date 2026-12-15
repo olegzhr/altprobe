@@ -23,7 +23,7 @@ OpenSearch listens on the Linux host loopback on a port chosen by the runner.
   session ID, the tool call ID, and the synthetic file path.
 - **Tool result.** The local model mock confirms that Claude Code returned the
   file contents. The runtime file-open event is demonstrated in the separate
-  [gVisor lab](../lab_falco/README.md).
+  [gVisor lab](../lab_falco_gvisor/README.md).
 - **SIEM evidence.** The OpenSearch finding contains the Falco alert text, rule
   and structured fields. The runner links that document to the original alert.
 
@@ -65,7 +65,7 @@ python3 -B run.py
 The runner uses `unix:///var/run/docker.sock`. Pass `--docker-host` to use another
 local Unix socket. Every run gets its own Compose project name and OpenSearch
 volume. At the end the containers of that run are stopped and the volume is kept.
-Use `--no-build` with a prebuilt `altprobe-lab-prempti:local` image. The runner
+Use `--no-build` with a prebuilt `altprobe-lab-prempti-claude:local` image. The runner
 still checks the binary and current package digest. When WSL cannot reach
 GitHub, pass the digest from the published `SHA256SUMS` through `ALTPROBE_PACKAGE_SHA256`.
 
