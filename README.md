@@ -21,7 +21,7 @@ Run Altprobe with your own telemetry sources and SIEM. The optional Alertflex in
 Spin up a self-contained local lab with **Apache APISIX** (AI/MCP Gateway), **Altprobe** (with ModSecurity CRS + internal MCP guard), and **OpenSearch** pre-configured with OCSF dashboards:
 
 ```bash
-git clone https://github.com
+git clone https://github.com/olegzhr/altprobe.git
 cd altprobe/labs/lab_apisix
 
 # Start the gateway, Altprobe collector, and OpenSearch stack
