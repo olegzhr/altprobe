@@ -27,7 +27,6 @@ flowchart TB
         V["gVisor sandbox"] -->|runsc tracepoints<br/>Falco 0.43.x| F
         O["OpenShell"]
         D["Docker Sandboxes"]
-        E["E2B"]
     end
 
     subgraph Ingest["Altprobe"]
@@ -46,7 +45,6 @@ flowchart TB
     F -->|Falco JSON alerts| Logs
     O -->|Native OCSF| Logs
     D -->|Audit JSONL| Logs
-    E -->|Audit JSONL| Logs
     Net -->|EVE JSON| Logs
     Logs -->|Local log files| Files
     Logs -->|Redis lists| Redis
