@@ -174,13 +174,38 @@ void appendContainerJson(std::string &json, const Event &e, const Json &fields) 
     json += "}";
 }
 
-std::string falcoFindingJson(const Event &e, const Json &doc, const Json &fields) {
-    std::string message = idsField(doc, "output");
-    if (message.empty())
-        message = idsField(doc, "message");
-    const std::string priority = idsField(doc, "priority");
-    const std::string source = idsField(doc, "source");
-    const int severity_id = falcoSeverityId(priority);
+bool falcoHasTag(const Json& doc, const std::string& tag) {
+    const auto* tags = doc.get("tags");
+    if (!tags) return false;
+    if (tags->kind == 's') return tags->text == tag;
+    return tags->kind == 'a' && std::any_of(tags->children.begin(), tags->children.end(),
+        [&](const auto& entry) { return entry.second.kind == 's' && entry.second.text == tag; });
+}
+
+int falcoActivityClass(const Json& doc, const Json& fields, const std::string& hook, const std::string& file) {
+    // The catch-all Prempti audit rule carries lifecycle telemetry. Other Falco
+    // rules remain findings even when they inspect the same LangChain event.
+    if (idsField(doc, "source") != "coding_agent" || falcoField(fields, "agent.name") != "langchain" ||
+        !falcoHasTag(doc, "coding_agent_seen") || falcoHasTag(doc, "coding_agent_deny") ||
+        falcoHasTag(doc, "coding_agent_ask")) return 2004;
+    if (hook == "FileReadStart" && !file.empty()) return 1001;
+    if (hook == "PreToolUse" || hook == "FileReadStart" || hook == "ToolEnd" || hook == "ToolError" ||
+        hook == "ModelEnd" || hook == "ModelError") return 6003;
+    return 2004;
+}
+
+std::string langChainReadPath(const Json& fields) {
+    auto file = falcoField(fields, "tool.real_file_path");
+    if (file.empty()) file = falcoField(fields, "tool.file_path");
+    if (!file.empty()) return file;
+    // Older Prempti builds expose the declared path only in tool.input.
+    const auto& input = falcoFieldValue(fields, "tool.input");
+    if (input.kind == 'o') return idsField(input, "file_path");
+    Json payload;
+    return input.kind == 's' && parseBoundedJson(input.text, payload, 16384, 64) ? idsField(payload, "file_path") : "";
+}
+
+std::string falcoFindingFields(const Event& e, const Json& doc, const std::string& source, const std::string& message) {
     const std::string title = e.rule.empty() ? "falco_alert" : e.rule;
     std::string finding_uid = idsField(doc, "uuid");
     if (finding_uid.empty()) {
@@ -197,20 +222,47 @@ std::string falcoFindingJson(const Event &e, const Json &doc, const Json &fields
         }
     }
 
-    std::string class_fields;
-    class_fields += "\"severity_id\":" + std::to_string(severity_id) +
-                    ",\"severity\":" + jsonQuote(falcoSeverityName(severity_id));
-    class_fields += ",\"finding_info\":{\"title\":" + jsonQuote(title) + ",\"uid\":" + jsonQuote(finding_uid);
+    std::string finding = ",\"finding_info\":{\"title\":" + jsonQuote(title) + ",\"uid\":" + jsonQuote(finding_uid);
     if (!message.empty())
-        class_fields += ",\"desc\":" + jsonQuote(message);
+        finding += ",\"desc\":" + jsonQuote(message);
     if (!source.empty())
-        class_fields += ",\"types\":[" + jsonQuote(source) + "]";
-    class_fields += "}";
+        finding += ",\"types\":[" + jsonQuote(source) + "]";
+    return finding + "}";
+}
+
+std::string falcoOcsfJson(const Event& e, const Json& doc, const Json& fields, int cls, const std::string& hook) {
+    std::string message = idsField(doc, "output");
+    if (message.empty()) message = idsField(doc, "message");
+    const std::string priority = idsField(doc, "priority");
+    const std::string source = idsField(doc, "source");
+    const int severity_id = falcoSeverityId(priority);
+    std::string class_fields = "\"severity_id\":" + std::to_string(severity_id) +
+        ",\"severity\":" + jsonQuote(falcoSeverityName(severity_id));
+    if (cls == 2004) {
+        class_fields += falcoFindingFields(e, doc, source, message);
+    } else {
+        const auto agent_pid = falcoNumber(fields, "agent.pid");
+        class_fields += ",\"actor\":{\"process\":{\"name\":\"langchain\"";
+        if (agent_pid > 0) class_fields += ",\"pid\":" + std::to_string(agent_pid);
+        class_fields += "}}";
+        if (cls == 1001) {
+            const auto separator = e.file_path.find_last_of("/\\");
+            const auto name = separator == std::string::npos ? e.file_path : e.file_path.substr(separator + 1);
+            class_fields += ",\"status_id\":0,\"file\":{\"name\":" + jsonQuote(name) +
+                ",\"path\":" + jsonQuote(e.file_path) + ",\"type_id\":0}";
+        } else {
+            const int status = (hook == "ToolError" || hook == "ModelError") ? 2 :
+                (hook == "ToolEnd" || hook == "ModelEnd") ? 1 : 0;
+            class_fields += ",\"status_id\":" + std::to_string(status) +
+                ",\"api\":{\"operation\":" + jsonQuote(falcoField(fields, "tool.name")) +
+                ",\"service\":{\"name\":\"LangChain\"}}";
+        }
+    }
     if (!message.empty())
         class_fields += ",\"message\":" + jsonQuote(message);
 
     appendProcessJson(class_fields, e, fields);
-    if (!e.user.empty())
+    if (cls == 2004 && !e.user.empty())
         class_fields += ",\"actor\":{\"user\":{\"name\":" + jsonQuote(e.user) + "}}";
     appendContainerJson(class_fields, e, fields);
 
@@ -258,7 +310,8 @@ std::string falcoFindingJson(const Event &e, const Json &doc, const Json &fields
     }
     falco_unmapped += "}";
 
-    return idsEnvelope(e, 2004, 1, "falco", "falco", class_fields, "", falco_unmapped);
+    const int activity = cls == 1001 ? 2 : cls == 2004 ? 1 : 0;
+    return idsEnvelope(e, cls, activity, "falco", "falco", class_fields, "", falco_unmapped);
 }
 } // namespace
 
@@ -379,8 +432,11 @@ bool parseFalcoRecord(const std::string &line, const std::string &default_host, 
 
     e.signal = mapFalcoToSignal(e.rule);
     out.correlate = e.signal != SIG_UNKNOWN;
-    out.class_uid = 2004;
-    out.ocsf = falcoFindingJson(e, doc, fields);
+    const auto hook = falcoField(fields, "agent.hook_event_name");
+    const auto file = hook == "FileReadStart" && falcoField(fields, "agent.name") == "langchain" ? langChainReadPath(fields) : "";
+    out.class_uid = falcoActivityClass(doc, fields, hook, file);
+    if (out.class_uid == 1001) e.file_path = file;
+    out.ocsf = falcoOcsfJson(e, doc, fields, out.class_uid, hook);
     return !out.ocsf.empty();
 }
 

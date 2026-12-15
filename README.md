@@ -133,9 +133,9 @@ receives inventory, incidents and triggered traces.
 | Internal guard (MCP/A2A semantics) | Parsed request metadata and bodies | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
 | In-band correlator | HTTP, MCP and API events with application-layer detection signals | 6003 API Activity | yes | yes | yes | incidents | gateway labs |
 | Suricata | EVE JSON, file or Redis (`suricata_log` / `suricata_redis`) | 4003 DNS, 4001 network/TLS/flows, 4002 HTTP, 2004 alerts | yes | yes | yes | incidents | `lab_suricata` |
-| Falco | Runtime alerts as Falco JSON, file or Redis (`falco_log` / `falco_redis`) | 2004 Detection Finding | yes | yes | yes | incidents | [`lab_falco`](labs/lab_falco/README.md) |
-| Falco + Prempti | Coding-agent tool events from `coding_agent` in Falco JSONL | 2004 Detection Finding | yes | yes | yes | incidents for mapped rules | [`lab_prempti`](labs/lab_prempti/README.md) |
-| gVisor + Falco 0.43.x | Selected `runsc` tracepoints converted to Falco alerts | 2004 Detection Finding | yes | yes | yes | incidents for mapped rules | [`lab_falco`](labs/lab_falco/README.md) |
+| Falco | Runtime alerts as Falco JSON, file or Redis (`falco_log` / `falco_redis`) | 2004 Detection Finding | yes | yes | yes | incidents | [`lab_falco_gvisor`](labs/lab_falco_gvisor/README.md) |
+| Falco + Prempti | Coding-agent tool events from `coding_agent` in Falco JSONL | 2004 Detection Finding; 6003 and 1001 for LangChain lifecycle | yes | yes | yes | incidents for mapped rules | [`lab_prempti_claude`](labs/lab_prempti_claude/README.md), [`lab_prempti_langchain`](labs/lab_prempti_langchain/README.md) |
+| gVisor + Falco 0.43.x | Selected `runsc` tracepoints converted to Falco alerts | 2004 Detection Finding | yes | yes | yes | incidents for mapped rules | [`lab_falco_gvisor`](labs/lab_falco_gvisor/README.md) |
 | OpenShell | Native supervisor OCSF-JSON, file or Redis | original OCSF classes (4001, 4002, 4007, 2004, 3002, …) | yes | yes | yes | — | `lab_openshell` native mode |
 | Docker Sandboxes | Local AI Governance audit directory, JSONL spool, or Redis | 4001, 4002, 6002, 6003, 5019, 2004 and 0 | yes | yes | yes | incidents for correlated signals | [Audit integration](#docker-sandboxes-audit) |
 | OpenShell simulator | Hand-built OCSF fixture (`unmapped.synthetic=true`) | 0, 1007, 2004, 3002, 4001, 4002, 4007, 5019, 6002, 6003 | yes | yes | yes | — | `lab_openshell` simulator mode |
@@ -397,7 +397,7 @@ binary digest in `/usr/local/share/altprobe/release-receipt.json`.
 All labs have Docker Compose stacks under [`labs/`](labs/README.md).
 Gateway and source labs install the published Altprobe release package through
 [`labs/common/altprobe/Dockerfile`](labs/common/altprobe/Dockerfile) and verify it
-against the release `SHA256SUMS`; `lab_falco`, `lab_prempti` and
+against the release `SHA256SUMS`; `lab_falco_gvisor`, `lab_prempti_claude` and
 `lab_docker_sandboxes` run the Altprobe binary built from the current checkout
 and verify its hash inside the container.
 Use an artifact built from the same configuration schema as the lab Compose files.
@@ -411,8 +411,9 @@ Use an artifact built from the same configuration schema as the lab Compose file
 | [`lab_sbom`](labs/lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings |
 | [`lab_suricata`](labs/lab_suricata/README.md) | Suricata TLS, DNS, flow, HTTP and detection findings |
 | [`lab_openshell`](labs/lab_openshell/README.md) | NVIDIA OpenShell OCSF telemetry |
-| [`lab_falco`](labs/lab_falco/README.md) | gVisor file events captured by Falco and stored as OCSF 2004 |
-| [`lab_prempti`](labs/lab_prempti/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch |
+| [`lab_falco_gvisor`](labs/lab_falco_gvisor/README.md) | gVisor file events captured by Falco and stored as OCSF 2004 |
+| [`lab_prempti_claude`](labs/lab_prempti_claude/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch |
+| [`lab_prempti_langchain`](labs/lab_prempti_langchain/README.md) | LangChain callbacks, URL guardrails and OCSF activity classes |
 | [`lab_docker_sandboxes`](labs/lab_docker_sandboxes/README.md) | Docker AI Governance audit files converted to OCSF |
 
 Every gateway lab receives two channels: the gateway log stream through the

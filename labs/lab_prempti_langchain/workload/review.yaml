@@ -1,0 +1,7 @@
+- rule: LangChain lab review marker
+  desc: Exercise the Prempti finding route with a harmless fixture tool
+  condition: agent.name = langchain and agent.hook_event_name = PreToolUse and tool.name = review_fixture
+  output: 'LangChain fixture review (agent=%agent.name session=%agent.session_id run=%tool.use_id hook=%agent.hook_event_name tool=%tool.name)'
+  priority: WARNING
+  source: coding_agent
+  tags: [coding_agent_ask]

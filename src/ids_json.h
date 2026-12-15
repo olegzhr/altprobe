@@ -53,6 +53,7 @@ inline std::string idsEndpoint(const std::string& ip, int port) {
 inline const char* idsClassName(int cls) {
     switch (cls) {
         case 0: return "Base Event";
+        case 1001: return "File System Activity";
         case 1007: return "Process Activity";
         case 2002: return "Vulnerability Finding";
         case 2004: return "Detection Finding";
@@ -69,7 +70,7 @@ inline const char* idsClassName(int cls) {
     }
 }
 inline int idsCategoryUid(int cls) {
-    if (cls == 1007) return 1;
+    if (cls == 1001 || cls == 1007) return 1;
     if (cls == 2002 || cls == 2004) return 2;
     if (cls == 3002) return 3;
     if (cls >= 4001 && cls <= 4007) return 4;

@@ -96,6 +96,21 @@ int main() {
     expect(has(prempti.ocsf, "\"output_fields\":{\"tool.name\":\"Read\"}"),
            "Prempti's structured fields are preserved");
 
+    const auto model = parse(R"({"rule":"Coding Agent Event Seen","source":"coding_agent","tags":["coding_agent_seen"],"output_fields":{"agent.name":"langchain","agent.hook_event_name":"ModelEnd","agent.pid":31,"tool.name":"model"}})");
+    expect(model.class_uid == 6003 && has(model.ocsf, "\"status_id\":1"), "LangChain model completion is API activity");
+    expect(has(model.ocsf, "\"actor\":{\"process\":{\"name\":\"langchain\",\"pid\":31}}") && !has(model.ocsf, "finding_info"),
+           "ordinary LangChain activity keeps its actor without generating a finding");
+    const auto file = parse(R"({"rule":"Coding Agent Event Seen","source":"coding_agent","tags":["coding_agent_seen"],"output_fields":{"agent.name":"langchain","agent.hook_event_name":"FileReadStart","tool.name":"read_fixture","tool.real_file_path":"/work/input.txt"}})");
+    expect(file.class_uid == 1001 && has(file.ocsf, "\"type_uid\":100102") && has(file.ocsf, "\"status_id\":0"),
+           "a declared LangChain read attempt is file activity with unknown outcome");
+    expect(has(file.ocsf, "\"file\":{\"name\":\"input.txt\",\"path\":\"/work/input.txt\""), "file target is mapped");
+    const auto older_file = parse(R"({"rule":"Coding Agent Event Seen","source":"coding_agent","tags":["coding_agent_seen"],"output_fields":{"agent.name":"langchain","agent.hook_event_name":"FileReadStart","tool.input":"{\"file_path\":\"/work/input.txt\"}"}})");
+    expect(older_file.class_uid == 1001 && older_file.event.file_path == "/work/input.txt", "older Prempti exposes the path in tool.input");
+    const auto error = parse(R"({"rule":"Coding Agent Event Seen","source":"coding_agent","tags":["coding_agent_seen"],"output_fields":{"agent.name":"langchain","agent.hook_event_name":"ToolError","tool.name":"read_fixture"}})");
+    expect(error.class_uid == 6003 && has(error.ocsf, "\"status_id\":2"), "a tool exception is API activity with failure status");
+    const auto alert = parse(R"({"rule":"LangChain review signal","source":"coding_agent","tags":["coding_agent_seen","coding_agent_ask"],"output_fields":{"agent.name":"langchain","agent.hook_event_name":"PreToolUse"}})");
+    expect(alert.class_uid == 2004 && has(alert.ocsf, "finding_info"), "a review verdict is always exported as a finding");
+
     const auto both = parse(R"({"rule":"Example rule","output":"Formatted output","message":"Fallback text"})");
     expect(has(both.ocsf, "\"message\":\"Formatted output\"") &&
                    has(both.ocsf, "\"desc\":\"Formatted output\""),
