@@ -1,0 +1,5 @@
+services:
+  workload:
+    volumes:
+      - '${LAB_PREMPTI_PLUGIN:?Set LAB_PREMPTI_PLUGIN through run.py}:/lab-tools/libcoding_agent.so:ro'
+      - '${LAB_PREMPTI_RULES:?Set LAB_PREMPTI_RULES through run.py}:/lab-tools/rules:ro'

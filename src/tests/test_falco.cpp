@@ -96,6 +96,16 @@ int main() {
     expect(has(prempti.ocsf, "\"output_fields\":{\"tool.name\":\"Read\"}"),
            "Prempti's structured fields are preserved");
 
+    const auto largeCorrelation = parse(
+            R"({"rule":"Coding Agent Event Seen","source":"coding_agent","output_fields":{"correlation.id":16025713321881475207,"agent.pid":31,"tool.name":"Read"}})");
+    expect(has(largeCorrelation.ocsf, "\"correlation.id\":\"16025713321881475207\"") &&
+                   has(largeCorrelation.ocsf, "\"agent.pid\":31"),
+           "full u64 correlation IDs are preserved as text without changing other field types");
+    const auto nestedCorrelation = parse(
+            R"({"rule":"Coding Agent Event Seen","source":"coding_agent","output_fields":{"correlation":{"id":16025713321881475207},"tool.name":"Read"}})");
+    expect(has(nestedCorrelation.ocsf, "\"correlation\":{\"id\":\"16025713321881475207\"}"),
+           "nested u64 correlation IDs are also kept as text");
+
     const auto model = parse(R"({"rule":"Coding Agent Event Seen","source":"coding_agent","tags":["coding_agent_seen"],"output_fields":{"agent.name":"langchain","agent.hook_event_name":"ModelEnd","agent.pid":31,"tool.name":"model"}})");
     expect(model.class_uid == 6003 && has(model.ocsf, "\"status_id\":1"), "LangChain model completion is API activity");
     expect(has(model.ocsf, "\"actor\":{\"process\":{\"name\":\"langchain\",\"pid\":31}}") && !has(model.ocsf, "finding_info"),

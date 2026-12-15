@@ -265,8 +265,11 @@ Falco is an out-of-band runtime sensor. Altprobe reads the Falco JSON alert log
 environment variables `SOURCES_FALCO_LOG` / `SOURCES_FALCO_REDIS`). Every alert
 becomes one OCSF 2004 Detection Finding. Altprobe copies the full `output_fields`
 object to `unmapped.falco` and uses Falco's `output` or its `message` fallback
-for the OCSF message and finding description. File input tails the log and
-follows rotation. Redis input uses `LPOP` like the other sensor sources.
+for the OCSF message and finding description. Because Falco and Prempti emit
+`correlation.id` as an unsigned 64-bit value, the collector writes that field as
+a decimal string in the OCSF copy; other fields keep their JSON types. File
+input tails the log and follows rotation. Redis input uses `LPOP` like the other
+sensor sources.
 
 Mapped Falco rule names also enter the correlator through a dedicated queue:
 MCP IPC/process/network/tool/secret rules, A2A agent-card, runtime, message,

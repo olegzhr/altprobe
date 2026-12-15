@@ -25,19 +25,26 @@ python3 -B altprobe/labs/lab_prempti_langchain/run.py
 ```
 
 Pass `--prempti` for a different checkout path. The runner downloads the pinned
-Prempti archive and verifies its checksum. It builds the shared Altprobe image
-from GitHub Release `v1.0.2` and checks the package and running binary digests.
-If the published build still routes routine LangChain events to `2004`, the
-lab reports `BLOCKED` and retains the real Falco evidence. Each Compose project
-has its own OpenSearch volume, which the runner preserves.
+Prempti `0.3.0` archive from `olegzhr/prempti` and verifies its checksum. It
+builds the shared Altprobe image from GitHub Release `v1.0.2` and checks the
+package and running binary digests. If the published build still routes routine
+LangChain events to `2004`, the lab reports `BLOCKED` and retains the real Falco
+evidence. Each Compose project has its own OpenSearch volume, which the runner
+preserves.
 
 Run reports are stored in `altprobe/.local/prempti-langchain/runs/`.
 
 ## URL guardrails
 
-Build the Linux `coding-agent` plugin from the Prempti checkout and pass its
-shared library to the runner. The runner installs the checkout's default and
-seen rules as well, so the check uses the same LangChain URL policy as the fork.
+The runner uses the pinned Prempti `0.3.0` release, including its plugin and
+shipped default and seen rules:
+
+```bash
+python3 -B altprobe/labs/lab_prempti_langchain/run.py --url-guard
+```
+
+For local development, `--url-guard-plugin` overrides the released plugin and
+rules with a locally built `libcoding_agent.so` and the checkout's rule files:
 
 ```bash
 cd prempti
@@ -52,4 +59,5 @@ four URLs: an allowed loopback URL, a custom deny rule, the shipped cloud
 metadata deny rule, and the shipped IOC-destination ask rule. The workload
 checks that only the allowed URL reaches the tool and the server. It also
 verifies that query values are omitted from Falco records and that the tested
-plugin and rule files match the run report.
+plugin and rule files match the release archive or the local override recorded
+in the run report.
