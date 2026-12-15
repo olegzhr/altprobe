@@ -10,7 +10,57 @@
 
 Altprobe is a free, standalone, open-source security monitoring and observability collector for agentic AI systems, licensed under Apache 2.0. It collects AI gateway traffic, MCP and A2A activity, agent runtime and sandbox events, network observations, OpenTelemetry traces, and CycloneDX scan results. Altprobe normalizes security and audit events into OCSF, correlates supported detection signals, and exports telemetry to OpenSearch, Splunk, or Graylog.
 
-Run Altprobe with your own telemetry sources and SIEM. The optional Alertflex integration adds MCP/API inventory, incident delivery, and on-demand traces.
+<div align="center">
+  <img src="img/ocsf_sources.png" alt="Altprobe OCSF Security Telemetry in OpenSearch" width="850" />
+</div>
+
+## 5-Minute Quickstart
+
+Spin up a self-contained local lab with **Apache APISIX** (AI/MCP Gateway), **Altprobe** (with ModSecurity CRS + internal MCP guard), and **OpenSearch** pre-configured with OCSF dashboards:
+
+```bash
+git clone https://github.com/olegzhr/altprobe.git
+cd altprobe/labs/lab_apisix
+
+# Start the gateway, Altprobe collector, and OpenSearch stack
+docker compose up -d --build
+
+# Run the built-in smoke tests to simulate normal and malicious MCP/API traffic
+python3 ../run_tests.py smoke
+```
+
+Once the smoke test completes, open OpenSearch Dashboards (credentials and port details are in [`labs/lab_apisix/README.md`](labs/lab_apisix/README.md)) to inspect normalized **OCSF 6003 (API Activity)** and **OCSF 2004 (Detection Finding)** events with MITRE ATLAS tags.
+
+<div align="center">
+  <img src="img/mitre_atlas.png" alt="Altprobe OCSF Security Telemetry in OpenSearch" width="850" />
+</div>
+
+### Explore other ready-to-run labs
+All labs have Docker Compose stacks under [`labs/`](labs/README.md).
+All of them install the published Altprobe release package through
+[`labs/common/altprobe/Dockerfile`](labs/common/altprobe/Dockerfile) and verify it
+against the release `SHA256SUMS`. The shared image never compiles this
+repository or copies a local binary; collector changes must be republished in the
+release package before a lab run proves them.
+
+| Lab | Focus |
+|---|---|
+| [`lab_apisix`](labs/lab_apisix/README.md) | APISIX gateway telemetry and the prebuilt WAF |
+| [`lab_agent_router`](labs/lab_agent_router/README.md) | Envoy telemetry for Agent Router with a local demo route |
+| [`lab_kong`](labs/lab_kong/README.md) | Kong OSS |
+| [`lab_nemo`](labs/lab_nemo/README.md) | NeMo Guardrails with LangChain, APISIX and a mock LLM |
+| [`lab_sbom`](labs/lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings |
+| [`lab_suricata`](labs/lab_suricata/README.md) | Suricata TLS, DNS, flow, HTTP and detection findings |
+| [`lab_openshell`](labs/lab_openshell/README.md) | NVIDIA OpenShell OCSF telemetry |
+| [`lab_falco_gvisor`](labs/lab_falco_gvisor/README.md) | gVisor file events captured by Falco and stored as OCSF 2004 |
+| [`lab_prempti_claude`](labs/lab_prempti_claude/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch |
+| [`lab_prempti_langchain`](labs/lab_prempti_langchain/README.md) | LangChain callbacks, URL guardrails and OCSF activity classes |
+| [`lab_docker_sandboxes`](labs/lab_docker_sandboxes/README.md) | Docker AI Governance audit files converted to OCSF |
+
+Every gateway lab receives two channels: the gateway log stream through the
+log-based collector, and native OTLP traces through a separate `altprobe-otel`
+container (`TRACE_MODE=external`). The OTLP receiver implements the trace
+service only; OTLP logs are not accepted. Source labs do not run a receiver.
 
 ## Monitoring architecture
 
@@ -347,7 +397,7 @@ Ready-made Presidio verdicts from ctrlprobe can still be forwarded as findings.
 |---|---|
 | ![AI/MCP signals](img/mcp_signals.png) | ![Vulnerability findings](img/vulnr_findings.png) |
 
-![MITRE ATLAS coverage](img/mitre_atlas.png)
+![Network flows coverage](img/network_flows.png)
 
 The current Network Activity dashboard groups flows and TLS under class 4001.
 See the [OpenSearch assets](connectors/opensearch/README.md) for setup.
@@ -396,39 +446,12 @@ docker build -f docker/Dockerfile --build-arg ALTPROBE_PACKAGE_SHA256="$digest" 
 Both the image and every lab record the release package digest and the installed
 binary digest in `/usr/local/share/altprobe/release-receipt.json`.
 
-## Labs
-
-All labs have Docker Compose stacks under [`labs/`](labs/README.md).
-All of them install the published Altprobe release package through
-[`labs/common/altprobe/Dockerfile`](labs/common/altprobe/Dockerfile) and verify it
-against the release `SHA256SUMS`. The shared image never compiles this
-repository or copies a local binary; collector changes must be republished in the
-release package before a lab run proves them.
-
-| Lab | Focus |
-|---|---|
-| [`lab_apisix`](labs/lab_apisix/README.md) | APISIX gateway telemetry and the prebuilt WAF |
-| [`lab_agent_router`](labs/lab_agent_router/README.md) | Envoy telemetry for Agent Router with a local demo route |
-| [`lab_kong`](labs/lab_kong/README.md) | Kong OSS |
-| [`lab_nemo`](labs/lab_nemo/README.md) | NeMo Guardrails with LangChain, APISIX and a mock LLM |
-| [`lab_sbom`](labs/lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings |
-| [`lab_suricata`](labs/lab_suricata/README.md) | Suricata TLS, DNS, flow, HTTP and detection findings |
-| [`lab_firecracker_suricata`](labs/lab_firecracker_suricata/README.md) | Firecracker microVM network egress on a per-VM TAP, captured by Suricata |
-| [`lab_openshell`](labs/lab_openshell/README.md) | NVIDIA OpenShell OCSF telemetry |
-| [`lab_falco_gvisor`](labs/lab_falco_gvisor/README.md) | gVisor file events captured by Falco and stored as OCSF 2004 |
-| [`lab_prempti_claude`](labs/lab_prempti_claude/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch |
-| [`lab_prempti_langchain`](labs/lab_prempti_langchain/README.md) | LangChain callbacks, URL guardrails and OCSF activity classes |
-| [`lab_docker_sandboxes`](labs/lab_docker_sandboxes/README.md) | Docker AI Governance audit files converted to OCSF |
-
-Every gateway lab receives two channels: the gateway log stream through the
-log-based collector, and native OTLP traces through a separate `altprobe-otel`
-container (`TRACE_MODE=external`). The OTLP receiver implements the trace
-service only; OTLP logs are not accepted. Source labs do not run a receiver.
-
 ## Configuration
 
 See the `altprobe.yaml` shipped in the release package (installed as
 `/etc/altprobe/altprobe.yaml`). Container/environment mode
 uses the existing `ALTPROBE_*`, `SOURCES_*`, `SINKS_*` and trace settings.
+
+
 
 
