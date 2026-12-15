@@ -1,6 +1,6 @@
 # Labs
 
-Eleven labs with three gateway stacks and eight source/integration scenarios for
+Twelve labs with three gateway stacks and nine source/integration scenarios for
 Altprobe and OpenSearch.
 
 | Lab | Focus | Native OTEL |
@@ -11,6 +11,7 @@ Altprobe and OpenSearch.
 | [`lab_nemo`](lab_nemo/README.md) | NeMo Guardrails with LangChain and APISIX | No |
 | [`lab_sbom`](lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings | No |
 | [`lab_suricata`](lab_suricata/README.md) | Suricata DNS/TLS/HTTP/flows/IDS alerts -> Redis -> Altprobe | No |
+| [`lab_firecracker_suricata`](lab_firecracker_suricata/README.md) | Firecracker microVM egress on a per-VM TAP captured by Suricata -> Redis -> Altprobe | No |
 | [`lab_openshell`](lab_openshell/README.md) | NVIDIA OpenShell native telemetry, or a labelled pipeline simulator | No |
 | [`lab_falco_gvisor`](lab_falco_gvisor/README.md) | gVisor file events captured by Falco and delivered as OCSF to OpenSearch | No |
 | [`lab_prempti_claude`](lab_prempti_claude/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch | No |
@@ -61,8 +62,8 @@ The shared lab image installs the published Altprobe release package
 the release `SHA256SUMS`. The Falco, Prempti and Docker Sandboxes runners verify
 the release receipt and the running binary before and after the workload. Docker
 Sandboxes reports `BLOCKED` when the published package lacks its collector.
-Gateway labs enable OWASP CRS; `lab_suricata`, `lab_openshell`, `lab_sbom` and
-`lab_nemo` install without it. `lab_sbom` also passes `TRIVY=true` to install
+Gateway labs enable OWASP CRS; `lab_suricata`, `lab_firecracker_suricata`,
+`lab_openshell`, `lab_sbom` and `lab_nemo` install without it. `lab_sbom` also passes `TRIVY=true` to install
 the Trivy binary.
 
 The image contains the configuration shipped in the release package and records
@@ -97,6 +98,10 @@ These stacks are for local evaluation, not for shared or production hosts:
   placeholders, not secrets;
 - `lab_suricata` runs Suricata `privileged` on `network_mode: host` to capture
   the lab bridge;
+- `lab_firecracker_suricata` runs Suricata and Firecracker `privileged` on the
+  host network with `/dev/kvm` and `/dev/net/tun`; it requires an x86_64 Linux
+  host (WSL2 with nested virtualization) and a native Docker daemon, not Docker
+  Desktop;
 - the OpenShell gateway runs as root and mounts `/var/run/docker.sock` because it
   starts sandbox containers with the Docker compute driver.
 
@@ -129,16 +134,17 @@ LAB_GATEWAY=apisix LAB_INDEX_WAIT=60 python3 run_tests.py
 Use the lab's gateway name for `LAB_GATEWAY`: `apisix`, `agent_router` or
 `kong`. The name selects the lab's host name, its native trace service name and
 its log transport. See [`tests/README.md`](tests/README.md) for categories and
-settings. `lab_suricata`, `lab_openshell`, `lab_sbom` and `lab_nemo` contain
-their own verification scripts.
+settings. `lab_suricata`, `lab_firecracker_suricata`, `lab_openshell`, `lab_sbom`
+and `lab_nemo` contain their own verification scripts.
 
 Every gateway lab receives **both** channels: the gateway log stream through the
 log-based `altprobe`, and native OTLP traces through a separate `altprobe-otel`
 container, because `TRACE_MODE=internal` and `TRACE_MODE=external` are mutually
 exclusive. The OTLP receiver listens on loopback in the gateway network
 namespace and preserves native trace, span and parent IDs. Source labs
-(`lab_nemo`, `lab_sbom`, `lab_suricata`, `lab_openshell`, `lab_falco_gvisor`,
-`lab_prempti_claude`) do not run an OTLP receiver.
+(`lab_nemo`, `lab_sbom`, `lab_suricata`, `lab_firecracker_suricata`,
+`lab_openshell`, `lab_falco_gvisor`, `lab_prempti_claude`) do not run an OTLP
+receiver.
 
 ## Refresh assets
 
@@ -154,10 +160,12 @@ See [`ids/README.md`](ids/README.md) for the optional Suricata replay overlay.
 From the repository root:
 
 ```bash
-python3 labs/run_source_lab.py nemo start   # or sbom / suricata
+python3 labs/run_source_lab.py nemo start   # or sbom / suricata / firecracker_suricata
 python3 labs/run_source_lab.py nemo test
 python3 labs/run_source_lab.py nemo stop
 ```
+
+`lab_firecracker_suricata` additionally requires an x86_64 Linux host with `/dev/kvm`, WSL2 nested virtualization where applicable, and a native Docker daemon on the same host; see its [README](lab_firecracker_suricata/README.md).
 
 `start` builds before running and preserves all existing data volumes. The
 generated Compose override and run receipt live under the selected lab's
@@ -169,8 +177,11 @@ remains useful for diagnosis but does not create a valid test receipt.
 NeMo checks safe delivery, jailbreak refusal, absence of jailbreak calls to the
 mock and current OCSF assessments. SBOM checks the expected CVEs for the run's
 unique asset. `lab_suricata` checks TLS, DNS, flows, HTTP and IDS alerts
-through the shared shipper. The OpenShell native verifier scopes its checks
-to the sandbox and collector binary recorded by the workload run.
+through the shared shipper. `lab_firecracker_suricata` runs the same shared
+checks against traffic from a single Firecracker microVM on its own TAP and
+verifies the OCSF consumer and guest source address. The OpenShell native
+verifier scopes its checks to the sandbox and collector binary recorded by the
+workload run.
 
 OpenShell follows its own [bootstrap instructions](lab_openshell/README.md).
 Its indexed-data verifier is a smoke check and does not establish fresh binary
