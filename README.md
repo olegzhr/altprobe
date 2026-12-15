@@ -25,11 +25,12 @@ cd altprobe/labs/lab_apisix
 # Start the gateway, Altprobe collector, and OpenSearch stack
 docker compose up -d --build
 
-# Run the built-in smoke tests to simulate normal and malicious MCP/API traffic
-python3 ../run_tests.py smoke
+# Run the built-in tests to simulate normal and malicious MCP/API traffic
+python -m pip install -r requirements.txt
+LAB_GATEWAY=apisix LAB_INDEX_WAIT=60 python run_tests.py
 ```
 
-Once the smoke test completes, open OpenSearch Dashboards (credentials and port details are in [`labs/lab_apisix/README.md`](labs/lab_apisix/README.md)) to inspect normalized **OCSF 6003 (API Activity)** and **OCSF 2004 (Detection Finding)** events with MITRE ATLAS tags.
+Once the test completes, open OpenSearch Dashboards to inspect events - `http://localhost:5601/app/dashboards`
 
 <div align="center">
   <img src="img/mitre_atlas.png" alt="Altprobe OCSF Security Telemetry in OpenSearch" width="850" />
