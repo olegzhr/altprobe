@@ -33,7 +33,7 @@ flowchart TB
         Files["File input"]
         Redis["Redis input"]
         OTLP["OTLP trace receiver<br/>gRPC or HTTP"]
-        Events["OCSF events"]
+        Events["Collector and correlator"]
         Files --> Events
         Redis --> Events
     end
@@ -43,13 +43,13 @@ flowchart TB
     Agent -.-> V
     GW -->|Access logs| Logs["Log records"]
     F -->|Falco JSON alerts| Logs
-    O --> Logs
-    D --> Logs
+    O -->|Native OCSF| Logs
+    D -->|Audit JSONL| Logs
     N -->|EVE JSON| Logs
     Logs -->|Local log files| Files
     Logs -->|Redis lists| Redis
     Traces["Instrumented apps and gateways"] -->|OTLP spans| OTLP
-    Events --> SIEM["OpenSearch · Splunk · Graylog"]
+    Events -->|OCSF events| SIEM["OpenSearch · Splunk · Graylog"]
     OTLP -->|Trace export| SIEM
 ```
 
