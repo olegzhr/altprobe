@@ -395,12 +395,11 @@ binary digest in `/usr/local/share/altprobe/release-receipt.json`.
 ## Labs
 
 All labs have Docker Compose stacks under [`labs/`](labs/README.md).
-Gateway and source labs install the published Altprobe release package through
+All of them install the published Altprobe release package through
 [`labs/common/altprobe/Dockerfile`](labs/common/altprobe/Dockerfile) and verify it
-against the release `SHA256SUMS`; `lab_falco_gvisor`, `lab_prempti_claude` and
-`lab_docker_sandboxes` run the Altprobe binary built from the current checkout
-and verify its hash inside the container.
-Use an artifact built from the same configuration schema as the lab Compose files.
+against the release `SHA256SUMS`. The shared image never compiles this
+repository or copies a local binary; collector changes must be republished in the
+release package before a lab run proves them.
 
 | Lab | Focus |
 |---|---|
