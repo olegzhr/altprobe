@@ -10,8 +10,6 @@
 
 Altprobe is a free, standalone, open-source security monitoring and observability collector for agentic AI systems, licensed under Apache 2.0. It collects AI gateway traffic, MCP and A2A activity, agent runtime and sandbox events, network observations, OpenTelemetry traces, and CycloneDX scan results. Altprobe normalizes security and audit events into OCSF, correlates supported detection signals, and exports telemetry to OpenSearch, Splunk, or Graylog.
 
-Run Altprobe with your own telemetry sources and SIEM. The optional Alertflex integration adds MCP/API inventory, incident delivery, and on-demand traces.
-
 <div align="center">
   <img src="img/ocsf_sources.png" alt="Altprobe OCSF Security Telemetry in OpenSearch" width="850" />
 </div>
