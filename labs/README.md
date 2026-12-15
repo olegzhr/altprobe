@@ -1,6 +1,6 @@
 # Labs
 
-Ten labs with three gateway stacks and seven source/integration scenarios for
+Eleven labs with three gateway stacks and eight source/integration scenarios for
 Altprobe and OpenSearch.
 
 | Lab | Focus | Native OTEL |
@@ -12,8 +12,9 @@ Altprobe and OpenSearch.
 | [`lab_sbom`](lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings | No |
 | [`lab_suricata`](lab_suricata/README.md) | Suricata DNS/TLS/HTTP/flows/IDS alerts -> Redis -> Altprobe | No |
 | [`lab_openshell`](lab_openshell/README.md) | NVIDIA OpenShell native telemetry, or a labelled pipeline simulator | No |
-| [`lab_falco`](lab_falco/README.md) | gVisor file events captured by Falco and delivered as OCSF to OpenSearch | No |
-| [`lab_prempti`](lab_prempti/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch | No |
+| [`lab_falco_gvisor`](lab_falco_gvisor/README.md) | gVisor file events captured by Falco and delivered as OCSF to OpenSearch | No |
+| [`lab_prempti_claude`](lab_prempti_claude/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch | No |
+| [`lab_prempti_langchain`](lab_prempti_langchain/README.md) | LangChain callbacks and URL guardrails through Prempti and Falco into OCSF | No |
 | [`lab_docker_sandboxes`](lab_docker_sandboxes/README.md) | Real Docker AI Governance audit files converted to OCSF (fixtures for CI) | No |
 
 Each lab uses real integration components with local provider mocks where needed.
@@ -136,8 +137,8 @@ log-based `altprobe`, and native OTLP traces through a separate `altprobe-otel`
 container, because `TRACE_MODE=internal` and `TRACE_MODE=external` are mutually
 exclusive. The OTLP receiver listens on loopback in the gateway network
 namespace and preserves native trace, span and parent IDs. Source labs
-(`lab_nemo`, `lab_sbom`, `lab_suricata`, `lab_openshell`, `lab_falco`,
-`lab_prempti`) do not run an OTLP receiver.
+(`lab_nemo`, `lab_sbom`, `lab_suricata`, `lab_openshell`, `lab_falco_gvisor`,
+`lab_prempti_claude`) do not run an OTLP receiver.
 
 ## Refresh assets
 

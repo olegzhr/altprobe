@@ -2,16 +2,16 @@ name: af-prempti-lab
 services:
   opensearch:
     extends:
-      file: ../lab_falco/compose.yaml
+      file: ../lab_falco_gvisor/compose.yaml
       service: opensearch
     environment:
       node.store.allow_mmap: 'false'
 
   altprobe:
     extends:
-      file: ../lab_falco/compose.yaml
+      file: ../lab_falco_gvisor/compose.yaml
       service: altprobe
-    image: altprobe-lab-prempti:local
+    image: altprobe-lab-prempti-claude:local
     environment:
       ALTPROBE_ASSET_NAME: prempti-lab
       ALTPROBE_PROBE_NAME: prempti-lab

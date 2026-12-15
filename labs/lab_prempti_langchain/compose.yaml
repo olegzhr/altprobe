@@ -1,0 +1,54 @@
+services:
+  opensearch:
+    extends:
+      file: ../lab_docker_sandboxes/docker-compose.yaml
+      service: opensearch
+
+  altprobe:
+    image: altprobe-lab-prempti-langchain:local
+    build:
+      context: ../..
+      dockerfile: labs/common/altprobe/Dockerfile
+      args:
+        CRS: 'false'
+        ALTPROBE_PACKAGE_SHA256: ${ALTPROBE_PACKAGE_SHA256:-}
+    environment:
+      ALTPROBE_PROJECT_ID: '${LAB_PROJECT_ID:?Set LAB_PROJECT_ID through run.py}'
+      ALTPROBE_SBOM_CONFIG: ''
+      ALTPROBE_MODSEC_RULESET: ''
+      ALTPROBE_METRICS_INTERVAL: '0'
+      TRACE_MODE: 'off'
+      SINKS_ALERTFLEX_URL: ''
+      SINKS_OPENSEARCH_URL: http://opensearch:9200
+      SINKS_OPENSEARCH_USER: lab
+      SINKS_OPENSEARCH_PWD: lab
+      SINKS_OPENSEARCH_TYPES: OCSF
+      SOURCES_REDIS_HOST: ''
+      SOURCES_FALCO_LOG: /var/log/falco.jsonl
+      SOURCES_FALCO_CONSUMER_ID: '42'
+      SOURCES_FALCO_CONSUMER_NAME: langchain-lab
+    volumes:
+      - '${LAB_EVIDENCE:?Set LAB_EVIDENCE through run.py}/falco.log:/var/log/falco.jsonl:ro'
+    depends_on:
+      opensearch: {condition: service_healthy}
+
+  workload:
+    build: ./workload
+    image: altprobe-lab-langchain-workload:local
+    network_mode: none
+    cap_drop: [ALL]
+    user: '${LAB_UID:-1000}:${LAB_GID:-1000}'
+    environment:
+      HOME: /tmp/prempti-langchain-home
+      LAB_RUN_ID: '${LAB_RUN_ID}'
+      PYTHONPATH: /adapter
+    volumes:
+      - '${LAB_EVIDENCE}:/evidence'
+      - '${LAB_PREMPTI_ARCHIVE:?Set LAB_PREMPTI_ARCHIVE through run.py}:/lab-tools/prempti.tar.gz:ro'
+      - '${LAB_ADAPTER:?Set LAB_ADAPTER through run.py}:/adapter:ro'
+      - ./workload:/lab:ro
+    entrypoint: [python, -B, /lab/run.py]
+    profiles: [workload]
+
+volumes:
+  opensearch-data: {}

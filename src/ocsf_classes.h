@@ -23,6 +23,7 @@
 inline const char* ocsfIndexSuffix(int cls) {
     switch (cls) {
         case 0: return "base_event";
+        case 1001: return "file_activity";
         case 1007: return "process_activity";
         case 2002: return "vulnerability_finding";
         case 2004: return "detection_finding";

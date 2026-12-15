@@ -1,0 +1,15 @@
+- rule: Deny LangChain fixture URL
+  desc: Exercise pre-execution enforcement with a local fixture
+  condition: agent.name = langchain and agent.hook_event_name = PreToolUse and tool.name = fetch_fixture and tool.input_url endswith "/blocked"
+  output: 'LangChain fixture denied (session=%agent.session_id run=%tool.use_id url=%tool.input_url)'
+  priority: WARNING
+  source: coding_agent
+  tags: [coding_agent_deny]
+
+- rule: LangChain fixture URL checked
+  desc: Record the metadata supplied to the fixture policy
+  condition: agent.name = langchain and agent.hook_event_name = PreToolUse and tool.name = fetch_fixture and tool.input_url != ""
+  output: 'LangChain fixture URL checked (session=%agent.session_id run=%tool.use_id url=%tool.input_url)'
+  priority: DEBUG
+  source: coding_agent
+  tags: [lab_url_audit]

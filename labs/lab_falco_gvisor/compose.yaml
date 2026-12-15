@@ -27,7 +27,7 @@ services:
       args:
         CRS: 'false'
         ALTPROBE_PACKAGE_SHA256: ${ALTPROBE_PACKAGE_SHA256:-}
-    image: altprobe-lab-falco:local
+    image: altprobe-lab-falco-gvisor:local
     network_mode: host
     environment:
       ALTPROBE_ASSET_NAME: falco-lab
