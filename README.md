@@ -43,8 +43,8 @@ flowchart TB
     Agent -.-> V
     GW -->|Access logs| Logs["Log records"]
     F -->|Falco JSON alerts| Logs
-    O --> Logs
-    D --> Logs
+    O -->|Native OCSF| Logs
+    D -->|Audit JSONL| Logs
     N -->|EVE JSON| Logs
     Logs -->|Local log files| Files
     Logs -->|Redis lists| Redis
