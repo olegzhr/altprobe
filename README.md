@@ -10,7 +10,7 @@
 
 </div>
 
-Altprobe is a free, open-source collector & correlator for Inventory, Monitoring & Control for AI, API and MCP. It turns gateway traffic, MCP and A2A activity, agent runtime events, network observations and OpenTelemetry traces into OCSF 1.8 evidence that your security team can search.
+Altprobe is a free, open-source collector & correlator for Inventory, Monitoring & Control for AI, API and MCP. It turns gateway traffic, MCP and A2A activity, agent runtime events, network observations and OpenTelemetry traces into OCSF 1.8 evidence that your security team can search and view.
 
 <div align="center">
   <img src="img/ocsf_sources.png" alt="OCSF events by source in OpenSearch" width="850" />
@@ -38,7 +38,7 @@ LAB_GATEWAY=apisix LAB_INDEX_WAIT=60 python run_tests.py
 
 Then open <http://localhost:5601/app/dashboards> and explore the collected events.
 
-## What it collects
+## What Altprobe collects
 
 | Area | Sources | What you see |
 |---|---|---|
@@ -49,7 +49,7 @@ Then open <http://localhost:5601/app/dashboards> and explore the collected event
 | LLM content | Ollama, NeMo Guardrails | Optional asynchronous checks of captured request and response content |
 | Traces | OTLP over gRPC or HTTP | Distributed traces from apps and gateways |
 
-## What it detects
+## What Altprobe detects
 
 - **Embedded WAF:** ModSecurity with OWASP CRS for protected HTTP traffic.
 - **MCP/A2A guard:** API Guard rules for tool abuse, credential transfer, data exfiltration and protocol misuse.
