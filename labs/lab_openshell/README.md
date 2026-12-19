@@ -1,15 +1,8 @@
 # OpenShell → Altprobe → OpenSearch lab
 
-Two explicit modes; they must not be confused:
-
-| Mode | Source | What it proves | Test |
-|---|---|---|---|
-| **native** | real OpenShell gateway with the `vm` compute driver, microVM sandbox, supervisor `OCSF-JSON` stderr | runtime telemetry and policy enforcement from OpenShell on a VM-backed sandbox | `verify_openshell.py --mode native` |
-| **simulator** | hand-built OCSF fixture in `openshell/client.py` | shipper → Redis → Altprobe → OpenSearch transport only | `verify_openshell.py --mode simulator` |
-
-The simulator is **not** evidence of native telemetry or policy enforcement.
-Every simulator record carries `unmapped.synthetic=true` and the
-`Altprobe OpenShell Simulator` product identity.
+This lab uses the real OpenShell gateway with the `vm` compute driver, a
+microVM sandbox and the supervisor `OCSF-JSON` output. It verifies runtime
+telemetry and policy enforcement from OpenShell on a VM-backed sandbox.
 
 ## Native architecture
 
@@ -116,8 +109,8 @@ docker compose up -d
 #    policy, run the allowed/denied requests, collect supervisor OCSF-JSON
 ./openshell/run_agent.sh
 
-# 4. Verify native evidence (real deny, microVM kernel, no synthetic marker)
-python tests/verify_openshell.py --mode native
+# 4. Verify native evidence (real deny, microVM kernel, real identity)
+python tests/verify_openshell.py
 ```
 
 `run_gateway.sh` downloads the gateway and VM driver into
@@ -143,18 +136,6 @@ container (if one exists from an earlier lab version) must be stopped first;
 The workload creates a fresh sandbox and records its UUID, time window,
 host/guest kernel versions and the collector SHA-256 in `.local/native-run.json`.
 Set `OPENSHELL_RUN_RECEIPT` or pass `--receipt` to verify a specific run.
-
-## Start simulator
-
-```bash
-docker compose --profile simulator up -d --build
-python tests/verify_openshell.py --mode simulator
-```
-
-The simulator container writes `/var/log/openshell/ocsf.jsonl`. The shipper
-tails complete records and also reads files replaced by the native collector.
-Use a separate `OPENSHELL_SPOOL_DIR` for an isolated run. The simulator never
-starts the host gateway.
 
 ## Endpoints
 
@@ -188,7 +169,7 @@ records also carry `device.container.uid` (the sandbox UUID) and
 Native:
 
 ```bash
-python tests/verify_openshell.py --mode native
+python tests/verify_openshell.py
 ```
 
 The verifier checks the sandbox and collector hash from the receipt, requires
@@ -201,15 +182,6 @@ kernel.
 OpenSearch applies updated templates when it creates an index. For an index
 created with the old field types, see the
 [OpenSearch migration notes](opensearch/README.md).
-
-Simulator:
-
-```bash
-python tests/verify_openshell.py --mode simulator
-```
-
-Checks only that fixture records (with `unmapped.synthetic=true`) reached
-OpenSearch. It must not be quoted as native evidence.
 
 ## Troubleshooting
 
@@ -273,10 +245,9 @@ database and supervisor logs; it is outside the checkout.
 
 ## Current source integration
 
-This lab now uses the OpenShell VM compute driver for native mode. The payload
-collector reads the host-side supervisor stderr log and writes the same
-`openshell-logs/ocsf.jsonl` spool consumed by the shared shipper. The simulator
-remains the transport-only fixture. The lab covers sandbox process/lifecycle,
+This lab uses the OpenShell VM compute driver. The payload collector reads the
+host-side supervisor stderr log and writes the same `openshell-logs/ocsf.jsonl`
+spool consumed by the shared shipper. The lab covers sandbox process/lifecycle,
 authentication, network events and policy outcomes such as a denied connection.
 
 The [NeMo](../lab_nemo/README.md) and
