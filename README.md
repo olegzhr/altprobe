@@ -10,9 +10,7 @@
 
 </div>
 
-Altprobe is a free, open-source telemetry collector for **Inventory, Monitoring & Control for AI, API and MCP**. It turns gateway traffic, MCP and A2A activity, agent runtime events, network observations and OpenTelemetry traces into OCSF 1.8 evidence that your security team can search and trust.
-
-It collects, normalizes and correlates. It does not make policy decisions; [Alertflex](https://alertflex.org) is an optional layer for that.
+Altprobe is a free, open-source collector & correlator for Inventory, Monitoring & Control for AI, API and MCP. It turns gateway traffic, MCP and A2A activity, agent runtime events, network observations and OpenTelemetry traces into OCSF 1.8 evidence that your security team can search.
 
 <div align="center">
   <img src="img/ocsf_sources.png" alt="OCSF events by source in OpenSearch" width="850" />
@@ -25,7 +23,7 @@ It collects, normalizes and correlates. It does not make policy decisions; [Aler
 - **Keep your stack.** Work with the gateway you already run, export to OpenSearch, Splunk or Graylog, and connect Alertflex only if you need policy decisions.
 - **Start quickly.** Use a ready-to-run lab, generate real traffic and inspect the evidence in minutes.
 
-## Try it in five minutes
+## Try it in 10 minutes
 
 You need Git, Docker with Compose, and Python with pip. The lab starts APISIX, Altprobe and OpenSearch.
 
@@ -55,13 +53,9 @@ Then open <http://localhost:5601/app/dashboards> and explore the collected event
 
 - **Embedded WAF:** ModSecurity with OWASP CRS for protected HTTP traffic.
 - **MCP/A2A guard:** API Guard rules for tool abuse, credential transfer, data exfiltration and protocol misuse.
-- **Runtime signals:** Falco and Prempti events, including coding-agent tool activity.
+- **Runtime signals:** OpenShell sandbox events, Falco and Prempti runtime events, including coding-agent tool activity.
 - **LLM checks:** optional Ollama or NeMo Guardrails verdicts for captured content.
 - **Correlation:** risk scoring and MITRE ATLAS mapping for supported gateway and runtime signals.
-
-<div align="center">
-  <img src="img/mitre_atlas.png" alt="MITRE ATLAS coverage in OpenSearch" width="850" />
-</div>
 
 ## How it works
 
@@ -124,9 +118,9 @@ flowchart LR
 
 ## Screenshots
 
-| AI/MCP signals |
-|---|
-| ![AI/MCP signals](img/mcp_signals.png) |
+| AI/MCP signals | MITRE ATLAS coverage |
+|---|---|
+| ![AI/MCP signals](img/mcp_signals.png) | ![MITRE ATLAS coverage](img/mitre_atlas.png) |
 
 ![Network flows coverage](img/network_flows.png)
 
