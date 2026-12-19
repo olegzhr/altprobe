@@ -18,12 +18,12 @@ Altprobe is a free, open-source collector & correlator for Inventory, Monitoring
 
 ## Why Altprobe
 
-- **See the full picture.** Bring API, MCP, A2A, agent runtime and network activity into one searchable view.
-- **Catch what matters.** Detect tool abuse, credential transfer, data exfiltration, prompt attacks, runtime alerts and direct calls to model providers.
+- **Bring activity into one view.** See API, MCP, A2A, agent runtime and network activity in one searchable place.
+- **Detect supported risks.** Identify tool abuse, credential transfer, data exfiltration, prompt attacks, runtime alerts and direct calls to model providers.
 - **Keep your stack.** Work with the gateway you already run, export to OpenSearch, Splunk or Graylog, and connect Alertflex only if you need policy decisions.
 - **Start quickly.** Use a ready-to-run lab, generate real traffic and inspect the evidence in minutes.
 
-## Try it in 10 minutes
+## Try it in 15 minutes
 
 You need Git, Docker with Compose, and Python with pip. The lab starts APISIX, Altprobe and OpenSearch.
 
