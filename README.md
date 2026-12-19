@@ -23,7 +23,7 @@ Altprobe is a free, open-source collector & correlator for Inventory, Monitoring
 - **Keep your stack.** Work with the gateway you already run, export to OpenSearch, Splunk or Graylog, and connect Alertflex only if you need policy decisions.
 - **Start quickly.** Use a ready-to-run lab, generate real traffic and inspect the evidence in minutes.
 
-## Try it in 15 minutes
+## Try it
 
 You need Git, Docker with Compose, and Python with pip. The lab starts APISIX, Altprobe and OpenSearch.
 
