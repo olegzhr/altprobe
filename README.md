@@ -118,6 +118,10 @@ flowchart LR
 
 ## Screenshots
 
+Altprobe ships with **18 ready-to-use OpenSearch dashboards**, including solution overview, AI/MCP signals, agent correlations, MCP tool watchlist, API Guard, detection findings, API/HTTP/network/TLS views, MITRE ATLAS and OTel traces.
+
+Examples:
+
 | AI/MCP signals | MITRE ATLAS coverage |
 |---|---|
 | ![AI/MCP signals](img/mcp_signals.png) | ![MITRE ATLAS coverage](img/mitre_atlas.png) |
