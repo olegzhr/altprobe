@@ -33,6 +33,42 @@ inline std::string idsField(const Json& value, const std::string& key) {
     auto s = value.string(key);
     return s == "<NA>" || s == "<N/A>" || s == "indef" || s == "-" || s == "<nil>" ? "" : s;
 }
+inline bool resolveSensorIdentity(Event& e, const Json& doc, const std::string& fallback,
+                                  const std::string& default_name) {
+    const auto& agent = idsChild(doc, "agent");
+    // A configured local source is dedicated to one agent. Never silently
+    // prefer a record over that binding, including numeric JSON identifiers.
+    std::string id;
+    auto read = [&](const Json& parent, const char* key) {
+        const auto* value = parent.get(key);
+        if (!value || value->kind == 'n') return true;
+        if (value->kind != 's' && value->kind != 'd') return false;
+        const auto& candidate = value->text;
+        if (candidate.empty()) return true;
+        if (!id.empty() && id != candidate) return false;
+        id = candidate;
+        return true;
+    };
+    if (!read(doc, "consumer_id") || !read(agent, "id") ||
+        !read(idsChild(doc, "metadata"), "consumer_id")) return false;
+    if (!fallback.empty() && !id.empty() && id != fallback) return false;
+    e.identity_source = idsField(doc, "identity_source");
+    if (!fallback.empty()) {
+        id = fallback;
+        e.identity_source = "source_config";
+    } else if (id.empty()) {
+        e.identity_source = "unknown";
+    } else if (e.identity_source != "sandbox_mapping" && e.identity_source != "shipper_config") {
+        e.identity_source = "record";
+    }
+    if (!id.empty() && (id.front() == '0' || id.find_first_not_of("0123456789") != std::string::npos ||
+        id.size() > 19 || (id.size() == 19 && id > "9223372036854775807"))) return false;
+    e.consumer_id = id;
+    e.consumer_name = idsField(doc, "consumer_name");
+    if (e.consumer_name.empty()) e.consumer_name = idsField(agent, "name");
+    if (e.consumer_name.empty() && !id.empty() && id == fallback) e.consumer_name = default_name;
+    return true;
+}
 inline std::string idsIp(const std::string& value) {
     if (!isValidIp(value)) return "";
     boost::system::error_code ec;
@@ -141,6 +177,7 @@ inline std::string idsEnvelope(const Event& e, int cls, int activity, const std:
             ",\"name\":" + jsonQuote(e.consumer_name) + "}";
     }
     std::string unmapped = ",\"unmapped\":{\"source_event_type\":" + jsonQuote(source_event_type);
+    if (!e.identity_source.empty()) unmapped += ",\"identity_source\":" + jsonQuote(e.identity_source);
     if (!source_direction.empty())
         unmapped += ",\"source_direction\":" + jsonQuote(source_direction);
     // Sensor-specific fields stay inside the same unmapped object. Callers pass

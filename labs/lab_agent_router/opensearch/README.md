@@ -9,7 +9,7 @@ docker compose run --rm opensearch-dashboards-init
 ```
 
 Open Dashboards at `http://127.0.0.1:5601/app/dashboards`.
-Gateway HTTP/API findings, SBOM fixture records and native/internal OTLP are distinct streams. Optional LLM Guard assessments appear as OCSF 6003.
+Gateway HTTP/API findings and native/internal OTLP are distinct streams. Optional LLM Guard assessments appear as OCSF 6003.
 
 Canonical assets are `templates/`, `pipelines/`, `dashboards/index_patterns/`
 and `dashboards/saved_objects/`. Setup resolves paths relative to each script;
@@ -19,7 +19,7 @@ fields and `@timestamp`, separately from OCSF findings. Network-flow panels use
 source/destination IP fields and do not require geographic databases.
 
 See the [parent lab](../README.md) for workload, actual ports and verification.
-NeMo, SBOM and Suricata verification requires current run receipts and matching
+NeMo and Suricata verification requires current run receipts and matching
 source/config/image/binary hashes; historical documents cannot prove a new run.
 OpenShell's presence verifier is an indexed-data smoke check.
 

@@ -1,0 +1,62 @@
+name: af-openshell-claude
+services:
+  opensearch:
+    image: ${LAB_OPENSEARCH_IMAGE:-opensearchproject/opensearch:2.19.1}
+    network_mode: host
+    environment:
+      discovery.type: single-node
+      http.host: 127.0.0.1
+      http.port: "${LAB_OS_PORT:?Set LAB_OS_PORT through run.py}"
+      transport.host: 127.0.0.1
+      transport.port: "${LAB_TRANSPORT_PORT:?Set LAB_TRANSPORT_PORT through run.py}"
+      DISABLE_INSTALL_DEMO_CONFIG: 'true'
+      DISABLE_SECURITY_PLUGIN: 'true'
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+      node.store.allow_mmap: 'false'
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, '3', 'http://127.0.0.1:${LAB_OS_PORT}/_cluster/health?wait_for_status=yellow&timeout=2s']
+      interval: 3s
+      timeout: 4s
+      retries: 45
+
+  altprobe:
+    build:
+      context: ../..
+      dockerfile: labs/common/altprobe/Dockerfile
+      args:
+        CRS: 'false'
+        ALTPROBE_PACKAGE_SHA256: ${ALTPROBE_PACKAGE_SHA256:-}
+    image: altprobe-lab-openshell-claude:local
+    network_mode: host
+    environment:
+      ALTPROBE_ASSET_NAME: openshell-vm
+      ALTPROBE_PROBE_NAME: openshell-vm
+      ALTPROBE_PROJECT_ID: 'openshell-claude-${LAB_RUN_ID:?Set LAB_RUN_ID through run.py}'
+      ALTPROBE_LOG_DEBUG: 'true'
+      ALTPROBE_METRICS_INTERVAL: '0'
+      ALTPROBE_MODSEC_RULESET: ''
+      ALTPROBE_INT_GUARD: /etc/altprobe/int_guard.yaml
+      TRACE_MODE: 'off'
+      SINKS_ALERTFLEX_URL: ''
+      SINKS_ALERTFLEX_KEY: ''
+      SINKS_ALERTFLEX_INCIDENT_ENABLED: 'false'
+      SINKS_OPENSEARCH_URL: 'http://127.0.0.1:${LAB_OS_PORT}'
+      SINKS_OPENSEARCH_USER: lab
+      SINKS_OPENSEARCH_PWD: lab
+      SINKS_OPENSEARCH_TYPES: OCSF
+      SINKS_SPLUNK_URL: ''
+      SINKS_GRAYLOG_URL: ''
+      SOURCES_REDIS_HOST: ''
+      SOURCES_FALCO_LOG: /var/log/falco/events.jsonl
+      SOURCES_FALCO_CONSUMER_ID: '42'
+      SOURCES_FALCO_CONSUMER_NAME: openshell-vm-claude
+      CORRELATOR_DETECTION_ENABLED: 'false'
+    volumes:
+      - '${LAB_RUN_DIR}/evidence/falco.log:/var/log/falco/events.jsonl:ro'
+    depends_on:
+      opensearch: {condition: service_healthy}
+
+volumes:
+  opensearch-data: {}

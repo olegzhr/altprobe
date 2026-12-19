@@ -20,7 +20,6 @@
 
 #include "proxy.h"
 #include "falco.h"
-#include "docker_sandboxes.h"
 #include "suricata.h"
 #include "modsec.h"
 #include "correlator.h"
@@ -28,7 +27,6 @@
 #include "filter.h"
 #include "logs.h"
 #include "classify.h"
-#include "scanner.h"
 #include "trace.h"
 #include "ext_guard.h"
 #include "trace_delivery.h"
@@ -43,14 +41,12 @@
 Proxy     proxy("proxy_redis", "SOURCES_PROXY_REDIS");
 Modsec    modsec;
 Falco     falco;
-DockerSandboxes docker_sandboxes;
 Suricata suricata;
 Openshell openshell;
 Correlator correlator;
 Incident incident;
 Filter filter;
 Logs logs;
-Scanner scanner;
 OtlpReceiver otlp_receiver;
 // `trace` itself is defined in trace.cpp (extern in trace.h).
 
@@ -58,11 +54,9 @@ OtlpReceiver otlp_receiver;
  * Thread handles + creation flags (pthread_t is opaque!)
  * ================================================================ */
 
-static pthread_t th_falco, th_suricata, th_openshell, th_proxy, th_modsec, th_correlator, th_incident, th_filter, th_logs, th_scanner, th_trace, th_metrics;
+static pthread_t th_falco, th_suricata, th_openshell, th_proxy, th_modsec, th_correlator, th_incident, th_filter, th_logs, th_trace, th_metrics;
 
-static int f_falco = 0, f_suricata = 0, f_openshell = 0, f_proxy = 0, f_modsec = 0, f_correlator = 0, f_incident = 0, f_filter = 0, f_logs = 0, f_scanner = 0, f_trace = 0, f_metrics = 0;
-static pthread_t th_docker_sandboxes;
-static int f_docker_sandboxes = 0;
+static int f_falco = 0, f_suricata = 0, f_openshell = 0, f_proxy = 0, f_modsec = 0, f_correlator = 0, f_incident = 0, f_filter = 0, f_logs = 0, f_trace = 0, f_metrics = 0;
 
 /* ================================================================
  * Generic worker thread template
@@ -80,7 +74,6 @@ static void* thread_##name(void* arg) {                          \
 }
 
 DEFINE_THREAD(falco, falco)
-DEFINE_THREAD(docker_sandboxes, docker_sandboxes)
 DEFINE_THREAD(suricata, suricata)
 DEFINE_THREAD(openshell, openshell)
 DEFINE_THREAD(proxy,      proxy)
@@ -89,7 +82,6 @@ DEFINE_THREAD(correlator,  correlator)
 DEFINE_THREAD(incident,     incident)
 DEFINE_THREAD(filter,       filter)
 DEFINE_THREAD(logs, logs)
-DEFINE_THREAD(scanner, scanner)
 DEFINE_THREAD(trace, trace)
 DEFINE_THREAD(metrics, metrics)
 static pthread_t th_ollama_guard, th_nemo_guard;
@@ -113,7 +105,6 @@ static bool LoadConfig(int run_mode) {
 
     if (!proxy.GetConfig(run_mode)) return false;
     if (!falco.GetConfig(run_mode)) return false;
-    if (!docker_sandboxes.GetConfig(run_mode)) return false;
     if (!suricata.GetConfig(run_mode)) return false;
     if (!openshell.GetConfig(run_mode)) return false;
 
@@ -126,8 +117,6 @@ static bool LoadConfig(int run_mode) {
     if (!filter.GetConfig(run_mode)) return false;
 
     if (!logs.GetConfig(run_mode)) return false;
-
-    if (!scanner.GetConfig(run_mode)) return false;
 
     if (!trace.GetConfig(run_mode)) return false;
 
@@ -175,11 +164,6 @@ static bool InitThreads() {
         if (!openshell.Open() || pthread_create(&th_openshell, NULL, thread_openshell, NULL)) return false;
         f_openshell = 1;
     }
-    if (docker_sandboxes.GetStatus()) {
-        if (!docker_sandboxes.Open() ||
-            pthread_create(&th_docker_sandboxes, NULL, thread_docker_sandboxes, NULL)) return false;
-        f_docker_sandboxes = 1;
-    }
     if (proxy.GetStatus()) {
         if (!proxy.Open() || pthread_create(&th_proxy, NULL, thread_proxy, NULL)) return false;
         f_proxy = 1;
@@ -205,10 +189,6 @@ static bool InitThreads() {
     if (logs.GetStatus() && logs.Open())
         if (!pthread_create(&th_logs, NULL, thread_logs, NULL))
             f_logs = 1;
-
-    if (scanner.GetStatus() && scanner.Open())
-        if (!pthread_create(&th_scanner, NULL, thread_scanner, NULL))
-            f_scanner = 1;
 
     if (metrics.Open()) {
         if (!pthread_create(&th_metrics, NULL, thread_metrics, NULL)) f_metrics = 1;
@@ -247,14 +227,12 @@ static void KillThreads(void) {
     suricata.Close();
     falco.Close();
     openshell.Close();
-    docker_sandboxes.Close();
     proxy.Close();
     modsec.Close();
     correlator.Close();
     incident.Close();
     filter.Close();
     logs.Close();
-    scanner.Close();
     trace.Close();
     metrics.Close();
 
@@ -262,7 +240,6 @@ static void KillThreads(void) {
     stop_thread(th_nemo_guard, f_nemo_guard, "nemo-guard");
     stop_thread(th_logs,        f_logs,          "logs");
     stop_thread(th_filter,      f_filter,        "filter");
-    stop_thread(th_scanner,     f_scanner,       "scanner");
     stop_thread(th_trace,       f_trace,         "trace");
     stop_thread(th_metrics,     f_metrics,       "metrics");
     stop_thread(th_otlp_receiver, f_otlp_receiver, "otlp-receiver");
@@ -274,7 +251,6 @@ static void KillThreads(void) {
     stop_thread(th_suricata, f_suricata, "suricata");
     stop_thread(th_falco, f_falco, "falco");
     stop_thread(th_openshell, f_openshell, "openshell");
-    stop_thread(th_docker_sandboxes, f_docker_sandboxes, "docker-sandboxes");
     stop_thread(th_proxy,       f_proxy,        "proxy");
 }
 

@@ -164,7 +164,6 @@ services:
       ALTPROBE_LOG_DEBUG: 'true'
       ALTPROBE_MODSEC_RULESET: /etc/altprobe/coreruleset
       ALTPROBE_INT_GUARD: /etc/altprobe/int_guard.yaml
-      ALTPROBE_SBOM_CONFIG: /etc/altprobe/sbom-test.yaml
       CORRELATOR_DETECTION_ENABLED: 'true'
       CORRELATOR_ALIAS_TTL: '30'
       CORRELATOR_ALERT_COOLDOWN: '30'
@@ -227,7 +226,6 @@ services:
       SINKS_OPENSEARCH_TYPES: OTEL
       SOURCES_PROXY_REDIS: ''
       SOURCES_PROXY_LOG: ''
-      ALTPROBE_SBOM_CONFIG: ''
   dashboard-ui:
     image: nginx:1.27-alpine
     restart: unless-stopped

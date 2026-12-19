@@ -1,9 +1,0 @@
-# Real-audit overlay: the collector reads the host auditkit directory instead of
-# the lab volume, and keeps its checkpoint in the run directory for evidence.
-# Compose merges volumes by container path, so these entries replace /audit and
-# /state from docker-compose.yaml.
-services:
-  altprobe:
-    volumes:
-      - '${LAB_AUDIT_DIR:?Set LAB_AUDIT_DIR through run.py}:/audit:ro'
-      - '${LAB_RUN_DIR:?Set LAB_RUN_DIR through run.py}/state:/state'

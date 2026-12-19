@@ -108,8 +108,6 @@ def run_case(binary, directory, last_changed_ms, expect_context):
         State.documents = []
     log_path = Path(directory) / ("proxy-%s.log" % ("recent" if expect_context else "stale"))
     log_path.touch()
-    sbom = Path(directory) / "sbom.yaml"
-    sbom.write_text("scan_interval: 0\n")
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Wire)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     port = server.server_address[1]
@@ -119,7 +117,6 @@ def run_case(binary, directory, last_changed_ms, expect_context):
         ALTPROBE_GATEWAY_TYPE="apisix", ALTPROBE_PROBE_NAME="probe",
         ALTPROBE_ASSET_NAME="gateway", ALTPROBE_PROJECT_ID="project",
         ALTPROBE_MODSEC_RULESET="", ALTPROBE_INT_GUARD=str(Path(__file__).resolve().parents[1] / "etc/int_guard.yaml"),
-        ALTPROBE_SBOM_CONFIG=str(sbom),
         SINKS_ALERTFLEX_URL=f"http://127.0.0.1:{port}/api/v1", SINKS_ALERTFLEX_KEY="test-key",
         SINKS_ALERTFLEX_TLS_VERIFY="false",
         SINKS_OPENSEARCH_URL=f"http://127.0.0.1:{port}", SINKS_OPENSEARCH_USER="test",

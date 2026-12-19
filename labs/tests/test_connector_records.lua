@@ -1,4 +1,4 @@
--- Execute the real Lua log handlers with isolated Redis/ngx/Kong adapters.
+-- Execute the real APISIX Lua log handlers with isolated Redis/ngx adapters.
 local json = require "cjson.safe"
 local root = assert(arg[1], "repository root required")
 local payload
@@ -24,7 +24,6 @@ function redis:new()
 end
 package.preload["resty.redis"] = function() return redis end
 package.preload["resty.http"] = function() return {} end
-package.preload["kong.db.schema.typedefs"] = function() return {protocols_http={}} end
 package.preload["apisix.core"] = function()
     return {schema={},log={error=function(message) logged=message end}}
 end
@@ -33,9 +32,6 @@ local paths = {
     {"apisix","labs/lab_apisix/apisix/redis-logger/redis-logger.lua"},
     {"apisix","labs/lab_nemo/apisix/redis-logger.lua"},
     {"apisix","labs/lab_openshell/apisix/redis-logger/redis-logger.lua"},
-    {"kong","connectors/kong/altprobe/handler.lua"},
-    {"kong","labs/lab_kong/kong/altprobe/handler.lua"},
-
 }
 for _, entry in ipairs(paths) do
     local kind,path=entry[1],entry[2]
@@ -50,7 +46,6 @@ for _, entry in ipairs(paths) do
              req={get_method=function() return "GET" end,start_time=function() return 1793519999.123 end},
              resp={get_headers=function() return {} end},
              timer={at=function(_,callback,...) callback(false,...); return true end}}
-        kong={ctx={plugin={}},request={get_method=function() return "GET" end},log={err=error}}
         local conf={gateway_origin_id="trusted-origin",host_name="gateway",max_body_size=5000,redis_host="redis",
                     redis_port=6379,redis_key="log_proxy",timeout=1000}
         local getenv=os.getenv
@@ -76,7 +71,6 @@ for _, entry in ipairs(paths) do
             local expected=i==1 and "rpush,keepalive" or "auth,select,rpush,close"
             assert(table.concat(calls,",")==expected and not logged, path..": Redis success sequence")
         end
-        if kind=="kong" then module:log(conf) end
         assert(payload,path)
         local record=assert(json.decode(payload))
         if kind=="apisix" then

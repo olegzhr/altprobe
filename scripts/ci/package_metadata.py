@@ -45,11 +45,11 @@ def main():
         control = extracted / 'control-metadata'
         subprocess.run(['dpkg-deb', '--control', str(package), str(control)], check=True)
         conffiles = (control / 'conffiles').read_text().splitlines()
-        for name in ('altprobe.yaml', 'int_guard.yaml', 'scoring_weights.yaml', 'sbom.yaml'):
+        for name in ('altprobe.yaml', 'int_guard.yaml', 'scoring_weights.yaml'):
             assert '/etc/altprobe/' + name in conffiles, 'User configuration must be a dpkg conffile: ' + name
         assert sha(extracted / 'usr/local/bin/altprobe') == sha(binary)
         configs = {}
-        for name in ('altprobe.yaml', 'int_guard.yaml', 'scoring_weights.yaml', 'sbom.yaml'):
+        for name in ('altprobe.yaml', 'int_guard.yaml', 'scoring_weights.yaml'):
             digest = sha(config_dir / name)
             assert sha(extracted / 'etc/altprobe' / name) == digest
             configs[name] = digest

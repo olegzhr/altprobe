@@ -36,17 +36,8 @@ def docker(*args: str) -> str:
 
 
 SHARED_LAB_INPUTS = {
-    # These files are used by lab_firecracker_suricata through shared build
-    # contexts, bind mounts and imported OCSF checks.
-    'lab_firecracker_suricata': [
-        ROOT/'labs/lab_suricata/tls',
-        ROOT/'labs/lab_suricata/http',
-        ROOT/'labs/lab_suricata/opensearch',
-        ROOT/'labs/lab_suricata/tests/test_suricata.py',
-        ROOT/'connectors/shipper/Dockerfile',
-        ROOT/'connectors/shipper/shipper.py',
-        ROOT/'ids-rules/suricata.rules',
-    ],
+    # No current run_source_lab target imports another lab's build contexts or
+    # tests. Keep the hook for labs that need it later.
 }
 
 
@@ -143,7 +134,7 @@ def load_run(lab: Path) -> dict:
         assert info['State']['StartedAt'] == expected['started_at'], f'{service}: restarted after receipt'
         assert info['Config']['Labels'].get('org.altprobe.lab.run_id') == run['run_id'], f'{service}: wrong run'
         state = info['State']
-        if service in {'agent', 'firecracker'} or service.endswith('-init'):
+        if service == 'agent' or service.endswith('-init'):
             assert state['Status'] in {'running', 'exited'}, f'{service}: unhealthy lifecycle'
             if state['Status'] == 'exited':
                 assert state['ExitCode'] == 0, f'{service}: failed with exit {state["ExitCode"]}'

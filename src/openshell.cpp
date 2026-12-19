@@ -15,6 +15,8 @@
 
 #include "openshell.h"
 #include "metrics.h"
+#include "correlator.h"
+#include "ids_json.h"
 #include "json_wire.h"
 #include <charconv>
 
@@ -106,11 +108,32 @@ bool Openshell::processLine(const std::string& raw) {
     const auto result = std::from_chars(type->text.data(), end, class_uid);
     if (result.ec != std::errc{} || result.ptr != end || class_uid < 0) return false;
 
-    if (!consumerId().empty() && !doc.get("agent")) {
-        Json agent{'o'};
-        agent.children.emplace_back("id", Json{'s', consumerId()});
-        if (!consumerName().empty()) agent.children.emplace_back("name", Json{'s', consumerName()});
-        doc.children.emplace_back("agent", std::move(agent));
+    Event e;
+    if (!resolveSensorIdentity(e, doc, consumerId(), consumerName())) return false;
+    if (!e.consumer_id.empty()) {
+        auto* agent = member(doc, "agent");
+        if (!agent) {
+            doc.children.emplace_back("agent", Json{'o'});
+            agent = &doc.children.back().second;
+        }
+        if (agent->kind != 'o') return false;
+        if (auto* id = member(*agent, "id")) *id = Json{'s', e.consumer_id};
+        else agent->children.emplace_back("id", Json{'s', e.consumer_id});
+        if (!e.consumer_name.empty() && !agent->get("name"))
+            agent->children.emplace_back("name", Json{'s', e.consumer_name});
+        if (auto* origin = member(doc, "identity_source")) *origin = Json{'s', e.identity_source};
+        else doc.children.emplace_back("identity_source", Json{'s', e.identity_source});
+    }
+    if (detection_enabled && !e.consumer_id.empty() && class_uid == 4001 && idsNumber(doc, "action_id") == 2) {
+        e.ts = idsNumber(doc, "time");
+        e.observed_ts = eventTimeMillis(0);
+        e.source = 6;
+        e.provider = e.policy_engine = "openshell";
+        e.policy_action = "deny";
+        e.signal = SIG_POLICY_DECISION;
+        e.rule = "OpenShell network denied";
+        e.dst_ip = idsIp(idsChild(doc, "dst_endpoint").string("ip"));
+        if (e.ts > 0) enqueueCorrelatorEvent(q_openshell_correlator, e, "openshell");
     }
     metricsAdd("events"); metricsAdd("sandbox_events");
     if (class_uid == 4002) normalizeHttpEvent(doc);

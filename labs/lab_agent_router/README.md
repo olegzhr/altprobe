@@ -56,7 +56,7 @@ span ID. Optional Ollama/NeMo content inspection uses `EXT_GUARD_OLLAMA_*` and
 `EXT_GUARD_NEMO_*` on the collector.
 
 For dedicated integrations use [NeMo](../lab_nemo/README.md),
-[Trivy SBOM](../lab_sbom/README.md), [Suricata](../lab_suricata/README.md) or
+[Suricata](../lab_suricata/README.md) or
 [OpenShell](../lab_openshell/README.md). Their test entry points differ from
 the shared gateway suite; see the [lab catalog](../README.md).
 The common Altprobe image contains `/usr/local/share/altprobe/release-receipt.json` with the release package and installed binary hashes. A previous PASS does not verify a newly built image.

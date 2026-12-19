@@ -8,7 +8,7 @@ The gateway image is `apache/apisix:3.13.0-debian`, which ships the built-in
 `POST /ai-gateway/v1/chat/completions` (OpenAI-compatible provider, server-side
 credential, mock upstream).
 
-Altprobe collects gateway logs, native APISIX OTEL spans and SBOM findings, and
+Altprobe collects gateway logs, native APISIX OTEL spans, and
 writes OCSF events and OTLP/JSON traces to OpenSearch.
 
 ## Start
@@ -53,7 +53,7 @@ The optional Alertflex integration is verified in the workspace labs
 `test-labs/lab_auth_pii` and `test-labs/lab_mvp_e2e`.
 
 For dedicated integrations use [NeMo](../lab_nemo/README.md),
-[Trivy SBOM](../lab_sbom/README.md), [Suricata](../lab_suricata/README.md) or
+[Suricata](../lab_suricata/README.md) or
 [OpenShell](../lab_openshell/README.md). Their test entry points differ from
 the shared gateway suite; see the [lab catalog](../README.md).
 The common Altprobe image contains `/usr/local/share/altprobe/release-receipt.json` with the release package and installed binary hashes. A previous PASS does not verify a newly built image.

@@ -143,13 +143,10 @@ int main() {
     expect(nested.event.src_ip == "10.0.0.5" && nested.event.process_pid == 9, "nested Falco fields are accepted");
     expect(nested.event.signal == SIG_A2A_AGENT_CARD_DISCOVERY, "A2A card rule mapping");
 
-    // The legacy Redis shipper wrapped the record in a message object.
-    auto wrapped = parse(
-            R"({"message":{"agent":{"id":"43","name":"agent-b"},"priority":"Error","rule":"MCP Network Client","time":"2026-12-10T12:00:04Z","output_fields":{"fd.cip":"10.0.0.6","fd.sip":"198.51.100.6","fd.sport":443}}})");
-    expect(wrapped.event.signal == SIG_PROC_NET_CLIENT && wrapped.event.src_ip == "10.0.0.6",
-           "legacy message envelope is accepted");
-    expect(wrapped.event.consumer_id == "43" && wrapped.event.consumer_name == "agent-b",
-           "per-record agent identity overrides the source default");
+    auto denied = parse(R"({"source":"coding_agent","rule":"policy","verdict":"deny"})");
+    expect(denied.event.policy_action == "deny" && denied.correlate, "explicit Prempti denial");
+    auto audit = parse(R"({"source":"coding_agent","rule":"policy"})");
+    expect(audit.event.policy_action.empty(), "audit is not a denial");
 
     expect(mapFalcoToSignal("MCP IPC Unix Socket") == SIG_MCP_IPC, "IPC rule mapping");
     expect(mapFalcoToSignal("A2A Push Notification Callback") == SIG_A2A_PUSH_NOTIFICATION, "A2A push rule mapping");

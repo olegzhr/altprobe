@@ -22,8 +22,8 @@ OpenSearch listens on the Linux host loopback on a port chosen by the runner.
 - **Tool request.** The `PreToolUse` alert names `Read` and includes the Claude
   session ID, the tool call ID, and the synthetic file path.
 - **Tool result.** The local model mock confirms that Claude Code returned the
-  file contents. The runtime file-open event is demonstrated in the separate
-  [gVisor lab](../lab_falco_gvisor/README.md).
+  file contents. This lab checks the tool-intent and result path; runtime
+  file-open events are not part of this lab.
 - **SIEM evidence.** The OpenSearch finding contains the Falco alert text, rule
   and structured fields. The runner links that document to the original alert.
 

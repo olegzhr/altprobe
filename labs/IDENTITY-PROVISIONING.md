@@ -28,8 +28,8 @@ stable sandbox UUIDs to Consumer IDs:
 ```json
 {
   "sandboxes": {
-    "00000000-0000-4000-8000-000000000042": "42",
-    "00000000-0000-4000-8000-000000000043": "43"
+    "00000000-0000-4000-8000-000000000042": {"consumer_id":"42", "sandbox_name":"agent-42"},
+    "00000000-0000-4000-8000-000000000043": {"consumer_id":"43", "sandbox_name":"agent-43"}
   }
 }
 ```
@@ -55,25 +55,32 @@ needs trusted workload metadata to attribute each event to a Consumer.
 Keep process or session identity separate in a multi-agent pod. A pod's IP
 address can change and is not a Consumer ID.
 
-## Firecracker
+## OpenShell microVM identity
 
-For Firecracker network observations, use one TAP device and one Suricata/shipper
-consumer identity per microVM. Capturing a shared host bridge in one sensor mixes
-traffic from different VMs and loses attribution. The
-[Firecracker lab](lab_firecracker_suricata/README.md) uses one microVM, one
-`fc-tap0` and fixture Consumer ID `43`. Scaling to multiple microVMs means
-creating a TAP and configuring the corresponding sensor/consumer for each VM,
-not adding VMs to the same capture point.
+The OpenShell VM compute driver gives a sandbox its own guest kernel but no
+network interface of its own. The host supervisor carries egress for its
+sandbox. A host-level Suricata sensor therefore cannot identify an OpenShell
+microVM by a per-VM TAP or source IP. The supervisor's own OCSF events carry
+`device.container.uid` for the sandbox UUID; per-sandbox attribution should use
+that native field, not an invented network address.
+
+The [two-VM lab](lab_openshell_two_vm/README.md) demonstrates native
+two-sandbox attribution: two microVMs make direct HTTP requests through the
+supervisor, the supervisor writes native 4001/4002 records with each sandbox
+UUID, and the shipper `identity_map` maps those UUIDs to Consumers 44/45. It has
+no Suricata and no egress proxy and does not add a guest NIC.
 
 ## Lab scope
 
-The [OpenShell lab](lab_openshell/README.md) and
-[Suricata lab](lab_suricata/README.md) use fixture Consumer ID `42` for one
-dedicated source each. The [Firecracker lab](lab_firecracker_suricata/README.md)
-uses fixture Consumer ID `43` on its per-VM TAP. They check telemetry ingestion
-and normalization. To validate Alertflex-backed identity, use issued credentials,
-provision new sandbox mappings, and confirm that the authenticated proxy and
-sandbox observations agree on the Consumer ID for each workload.
+The [OpenShell lab](lab_openshell/README.md),
+experimental [OpenShell Claude lab](lab_openshell_claude/README.md),
+[two-VM lab](lab_openshell_two_vm/README.md) and
+[Suricata lab](lab_suricata/README.md) use fixture Consumer IDs `42`, `44` and
+`45` for dedicated sources; the two-VM lab consumes the native supervisor
+records through the identity map, while the Suricata lab consumes EVE JSON. They check telemetry ingestion and normalization.
+To validate Alertflex-backed identity, use issued credentials, provision new
+sandbox mappings, and confirm that the authenticated proxy and sandbox
+observations agree on the Consumer ID for each workload.
 
-See the [shipper configuration](../connectors/shipper/README.md)
+See the [shipper configuration](../connectors/log-shipper/README.md)
 for supported fields and delivery behavior.

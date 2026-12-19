@@ -300,6 +300,8 @@ std::string falcoOcsfJson(const Event& e, const Json& doc, const Json& fields, i
     add("source", source);
     add("priority", priority);
     add("signal", signalName(e.signal));
+    if (!e.policy_engine.empty()) add("policy_engine", e.policy_engine);
+    if (!e.policy_action.empty()) add("policy_action", e.policy_action);
     add("pod_name", e.pod_name);
     add("namespace", e.k8s_namespace);
     add("container_name", e.container_name);
@@ -392,11 +394,7 @@ bool parseFalcoRecord(const std::string &line, const std::string &default_host, 
     if (brace == std::string::npos || !parseBoundedJson(line.substr(brace), root, 262144, 8192) || root.kind != 'o')
         return false;
 
-    // The legacy Redis shipper wrapped the Falco record as {"message": {...}}.
-    // Keep accepting that envelope while file input and current shippers send
-    // the record itself.
-    const Json *wrapped = root.get("message");
-    const Json &doc = wrapped && wrapped->kind == 'o' && !root.get("rule") && !root.get("output") ? *wrapped : root;
+    const Json &doc = root;
 
     const Json *fields_node = doc.get("output_fields");
     static const Json empty_fields;
@@ -418,18 +416,7 @@ bool parseFalcoRecord(const std::string &line, const std::string &default_host, 
     if (e.host_id.empty())
         e.host_id = default_host;
 
-    const Json &agent = idsChild(doc, "agent");
-    e.consumer_id = idsField(doc, "consumer_id");
-    if (e.consumer_id.empty())
-        e.consumer_id = idsField(agent, "id");
-    if (e.consumer_id.empty())
-        e.consumer_id = default_consumer_id;
-    e.consumer_name = idsField(doc, "consumer_name");
-    if (e.consumer_name.empty())
-        e.consumer_name = idsField(agent, "name");
-    if (e.consumer_name.empty())
-        e.consumer_name = default_consumer_name;
-
+    if (!resolveSensorIdentity(e, doc, default_consumer_id, default_consumer_name)) return false;
     e.src_ip = idsIp(falcoField(fields, "fd.cip"));
     e.dst_ip = idsIp(falcoField(fields, "fd.sip"));
     e.src_port = static_cast<int>(std::max(0L, std::min(65535L, falcoNumber(fields, "fd.cport"))));
@@ -453,6 +440,14 @@ bool parseFalcoRecord(const std::string &line, const std::string &default_host, 
     e.file_path = falcoField(fields, "fd.name");
 
     e.signal = mapFalcoToSignal(e.rule);
+    if (idsField(doc, "source") == "coding_agent") {
+        e.policy_engine = "prempti";
+        const auto verdict = lowerCopy(idsField(doc, "verdict"));
+        if (verdict == "deny" || verdict == "ask" || verdict == "allow") {
+            e.policy_action = verdict;
+            if (e.signal == SIG_UNKNOWN) e.signal = SIG_POLICY_DECISION;
+        }
+    }
     out.correlate = e.signal != SIG_UNKNOWN;
     const auto hook = falcoField(fields, "agent.hook_event_name");
     const auto file = hook == "FileReadStart" && falcoField(fields, "agent.name") == "langchain" ? langChainReadPath(fields) : "";
@@ -464,7 +459,7 @@ bool parseFalcoRecord(const std::string &line, const std::string &default_host, 
 
 bool Falco::processLine(const std::string &line) {
     FalcoObservation observation;
-    if (!parseFalcoRecord(line, probe_name, consumerId(), consumerName(), observation))
+    if (!parseFalcoRecord(line, localFile() ? probe_name : "", consumerId(), consumerName(), observation))
         return false;
 
     metricsAdd("events");

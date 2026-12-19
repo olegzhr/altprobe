@@ -76,20 +76,9 @@ services:
       REDIS_KEY: log_proxy
     ports: ['127.0.0.1:19080:9080']
     depends_on: [etcd, mock]
-  openshell:
-    build: ./openshell
-    profiles: [simulator]
-    volumes:
-      - ${OPENSHELL_SPOOL_DIR:-./openshell-logs}:/var/log/openshell
-    depends_on: [apisix]
-    environment:
-      OPENSHELL_OCSF_LOG: /var/log/openshell/ocsf.jsonl
-      OPENSHELL_HOST: openshell-sandbox
-      OPENSHELL_CONTAINER: ai-client
-      MODEL_URL: http://apisix:9080/test-api/v1/chat/completions
   shipper:
     build:
-      context: ../../connectors/shipper
+      context: ../../connectors/log-shipper
       dockerfile: Dockerfile
     command: ["--config", "/etc/shipper/config.json"]
     volumes:

@@ -42,6 +42,8 @@ std::string signalName(SignalType signal) {
         case SIG_LATERAL_MOVEMENT: return "SIG_LATERAL_MOVEMENT";
         case SIG_SECRET_ACCESS: return "SIG_SECRET_ACCESS";
         case SIG_AI_PROVIDER_USAGE: return "SIG_AI_PROVIDER_USAGE";
+        case SIG_POLICY_DECISION: return "SIG_POLICY_DECISION";
+        case SIG_GATEWAY_BYPASS_SUSPECTED: return "SIG_GATEWAY_BYPASS_SUSPECTED";
         case SIG_AI_GATEWAY_CONTEXT: return "SIG_AI_GATEWAY_CONTEXT";
         case SIG_CORPORATE_DATA_CONTEXT: return "SIG_CORPORATE_DATA_CONTEXT";
         case SIG_MCP_CHAIN_STAGE: return "SIG_MCP_CHAIN_STAGE";

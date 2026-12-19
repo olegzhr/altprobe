@@ -6,8 +6,8 @@
 #
 # Every supported parameter is listed below with the shipped value.
 # Empty addresses disable the corresponding source, sink or integration.
-# Rules, weights and scan tasks live in separate files:
-# etc/int_guard.yaml, etc/scoring_weights.yaml, etc/sbom.yaml, etc/coreruleset/.
+# Rules and weights live in separate files:
+# etc/int_guard.yaml, etc/scoring_weights.yaml, etc/coreruleset/.
 
 altprobe:
   gateway_type: apisix  # ALTPROBE_GATEWAY_TYPE; telemetry identity namespace
@@ -120,7 +120,7 @@ sinks:
   opensearch_tls_verify: true                  # SINKS_OPENSEARCH_TLS_VERIFY
   opensearch_tls_ca_file: ""                   # SINKS_OPENSEARCH_TLS_CA_FILE
   # Exported data types, independent and combinable:
-  #   OCSF - findings (2002, 2004, 6003) and IDS DNS/network/TLS (4001, 4005, 4007)
+  #   OCSF - findings (2004, 6003) and IDS DNS/network/TLS (4001, 4005, 4007)
   #   HTTP - HTTP activity (4002) honoring endpoint.osPipeline from Alertflex
   #   OTEL - every collected span, including spans without a trigger match
   # [] disables all three streams. The endpoint pipeline applies only to HTTP.
@@ -188,7 +188,7 @@ sources:
   redis_password: ""                   # SOURCES_REDIS_PASSWORD
   redis_database: 0                    # SOURCES_REDIS_DATABASE
 
-  # Proxy gateway logs (APISIX, Envoy/Agent Router, Kong).
+  # Proxy gateway logs (APISIX, Envoy/Agent Router).
   proxy_log: ""                        # SOURCES_PROXY_LOG, e.g. /var/log/nginx/access.log
   # single: one literal list, as before. multi: proxy_redis is the logical list
   # prefix; this probe consumes <prefix>:<scope>:c<consumerId> for the Consumers
@@ -219,14 +219,6 @@ sources:
   # Alertflex agent identity for this source: agents.rec_id / client_name.
   openshell_consumer_id: ""            # SOURCES_OPENSHELL_CONSUMER_ID
   openshell_consumer_name: ""          # SOURCES_OPENSHELL_CONSUMER_NAME
-
-  # Docker AI Governance audit records. Select one input.
-  docker_sandboxes_dir: ""             # SOURCES_DOCKER_SANDBOXES_DIR, finalized audit-*.jsonl
-  docker_sandboxes_log: ""             # SOURCES_DOCKER_SANDBOXES_LOG, one live JSONL spool
-  docker_sandboxes_redis: ""           # SOURCES_DOCKER_SANDBOXES_REDIS, e.g. log_docker_sandboxes
-  docker_sandboxes_state: "/var/lib/altprobe/docker-sandboxes.done"  # SOURCES_DOCKER_SANDBOXES_STATE
-  docker_sandboxes_consumer_id: ""     # SOURCES_DOCKER_SANDBOXES_CONSUMER_ID, optional
-  docker_sandboxes_consumer_name: ""   # SOURCES_DOCKER_SANDBOXES_CONSUMER_NAME
 
   # OTLP trace receiver, active only with trace_mode: external.
   # Its limits and addresses are validated at startup even when the receiver is

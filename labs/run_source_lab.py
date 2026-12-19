@@ -15,20 +15,18 @@ from lab_support import (RELEASE_TAG, ROOT, compose_digest, docker, input_digest
 def make_override(config: dict, lab_name: str, run_id: str, evidence: Path) -> dict:
     services = {name: {'labels': {'org.altprobe.lab.run_id': run_id}}
                 for name in config['services']}
-    for name in ('agent', 'mock', 'claude', 'traffic', 'firecracker'):
+    for name in ('agent', 'mock', 'claude', 'traffic'):
         if name in services:
             services[name]['environment'] = {'LAB_RUN_ID': run_id}
     if lab_name == 'nemo':
         for name in ('agent', 'mock'):
             services[name]['volumes'] = [f'{evidence.as_posix()}:/evidence']
-    if lab_name == 'sbom':
-        services['altprobe']['environment'] = {'ALTPROBE_ASSET_NAME': 'sbom-target-' + run_id}
     return {'services': services}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('lab', choices=['nemo', 'sbom', 'suricata', 'firecracker_suricata'])
+    parser.add_argument('lab', choices=['nemo', 'suricata'])
     parser.add_argument('action', choices=['start', 'test', 'stop'])
     args = parser.parse_args()
     lab = ROOT / 'labs' / ('lab_' + args.lab)
@@ -39,7 +37,7 @@ def main():
         run = json.loads(receipt.read_text())
         command = base + ['-f', str(lab/'.local'/run['run_id']/'compose.json')]
         if args.action == 'stop':
-            docker(*command, 'down')  # No -v: retain data, PKI and Trivy cache.
+            docker(*command, 'down')  # No -v: retain data and PKI.
         else:
             result = subprocess.run([os.sys.executable, str(lab/'tests'/f'test_{args.lab}.py')])
             raise SystemExit(result.returncode)
@@ -47,12 +45,6 @@ def main():
 
     # A failed new start must not leave an earlier run eligible for a PASS.
     if receipt.exists(): receipt.unlink()
-    if args.lab == 'firecracker_suricata':
-        import platform
-        if platform.machine() != 'x86_64':
-            raise SystemExit('Firecracker lab requires an x86_64 Linux host')
-        if not Path('/dev/kvm').exists():
-            raise SystemExit('Firecracker lab requires /dev/kvm on the Docker host (WSL2 nested virtualization)')
     run_id = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()) + '-' + uuid.uuid4().hex[:8]
     directory = lab / '.local' / run_id
     evidence = directory/'evidence'
@@ -88,14 +80,6 @@ def main():
     if args.lab == 'suricata':
         for sensor in ('traffic', 'suricata', 'shipper'):
             assert json.loads(docker('inspect', observed[sensor]['container']))[0]['State']['Running'], f'{sensor}: not running'
-    if args.lab == 'firecracker_suricata':
-        for sensor in ('suricata', 'shipper'):
-            assert json.loads(docker('inspect', observed[sensor]['container']))[0]['State']['Running'], f'{sensor}: not running'
-        # The microVM workload is expected to finish and exit cleanly. Accept a
-        # receipt if it has already completed, but reject a failed exit.
-        firecracker_state = json.loads(docker('inspect', observed['firecracker']['container']))[0]['State']
-        if firecracker_state['Status'] == 'exited':
-            assert firecracker_state['ExitCode'] == 0, 'firecracker: exited with a failure'
     print(f'Receipt: {receipt}\nTest: python labs/run_source_lab.py {args.lab} test')
 
 

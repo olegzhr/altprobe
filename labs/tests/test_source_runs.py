@@ -196,10 +196,10 @@ class SourceRunTests(unittest.TestCase):
 
     def test_historical_findings_are_filtered_even_if_server_returns_them(self):
         run = {'run_id': 'new', 'started_ms': int(time.time()*1000)-1000}
-        for name, helper in [('nemo', 'findings'), ('sbom', 'fetch_findings'), ('suricata', 'search')]:
+        for name, helper in [('nemo', 'findings'), ('suricata', 'search')]:
             obj = load_test(name); obj.RUN = run
             historical = {'time': 1, 'api': {'operation': '/v1/chat/completions?lab_run_id=new'},
-                          'metadata': {'log_name': 'altprobe_sbom', 'uid': 'sbom-target-new:cve'}}
+                          'metadata': {'uid': 'historical'}}
             payload = {'hits': {'hits': [{'_source': historical}]}}
             with patch.object(obj, 'request', return_value=payload):
                 result = getattr(obj, helper)('index') if name == 'suricata' else getattr(obj, helper)()
