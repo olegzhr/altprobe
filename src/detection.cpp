@@ -139,8 +139,6 @@ ScoringConfig defaultScoringConfig() {
         {"chains.corporate_data_provider", 0.16},
         {"chains.corporate_data_gateway", 0.20},
         {"chains.corporate_data_runtime_provider", 0.25},
-{"signals.policy_deny", 0.40},
-{"chains.policy_deny_sensitive", 0.40},
         {"chains.a2a_mcp_tool", 0.25},
         {"chains.a2a_rest_data", 0.18},
         {"chains.mcp_tool_runtime_network", 0.25},
@@ -359,6 +357,11 @@ void appendEvidence(Features& f, const Event& e, ChainStage stage) {
     ev.mcp_method = e.mcp_method;
     ev.mcp_object_type = e.mcp_object_type;
     ev.mcp_object_name = e.mcp_object_name;
+    ev.operation_id = e.operation_id;
+    ev.policy_revision = e.policy_revision;
+    ev.policy_engine = e.policy_engine;
+    ev.policy_action = e.policy_action;
+    ev.identity_source = e.identity_source;
     ev.policy_inventory_status = e.policy_inventory_status;
     ev.policy_inventory_version = e.policy_inventory_version;
     ev.mcp_drifts = e.mcp_drifts;
@@ -638,9 +641,6 @@ ChainStage stageForSignal(SignalType signal) {
         case SIG_USER_FRAUD_CONTEXT:
             return CHAIN_STAGE_REST_API;
 
-        case SIG_POLICY_DENY:
-            return CHAIN_STAGE_NETWORK;
-
         case SIG_ATTACK_PIPELINE:
         case SIG_PROTOCOL_VIOLATION:
         case SIG_SCANNER:
@@ -662,8 +662,8 @@ std::string sourceName(int source) {
         case 2: return "network";
         case 3: return "proxy";
         case 5: return "llm_guard";
+        case 6: return "openshell";
         case 4: return "modsec";
-        case 6: return "docker_sandboxes";
         default: return "unknown";
     }
 }
@@ -696,7 +696,20 @@ void updateFeatures(Features& f, const Event& e, const FeatureHints* hints) {
 
     f.last_seen = std::max(f.last_seen, e.ts);
     markSource(f, e);
+    if (e.signal == SIG_GATEWAY_BYPASS_SUSPECTED) {
+        f.suspected_bypass = true;
+        f.stage_mask |= STAGE_NETWORK;
+    }
+    if (e.signal == SIG_POLICY_DECISION)
+        f.stage_mask |= (e.policy_engine == "openshell" ? STAGE_NETWORK :
+                        e.policy_engine == "gateway" ? STAGE_REST_API : STAGE_TOOL);
+    if (e.policy_action == "deny") ++f.policy_denials;
+    if (e.policy_action == "allow") ++f.confirmed_allowed_actions;
     ChainStage event_stage = stageForSignal(e.signal);
+    if (e.signal == SIG_POLICY_DECISION)
+        event_stage = e.policy_engine == "openshell" ? CHAIN_STAGE_NETWORK :
+                      e.policy_engine == "gateway" ? CHAIN_STAGE_REST_API : CHAIN_STAGE_TOOL;
+    if (e.signal == SIG_GATEWAY_BYPASS_SUSPECTED) event_stage = CHAIN_STAGE_NETWORK;
     if (event_stage == CHAIN_STAGE_UNKNOWN && !e.mcp_drifts.empty()) event_stage = CHAIN_STAGE_MCP;
     if (event_stage == CHAIN_STAGE_SHELL && !(hints ? hints->shell_like : isShellLike(e)))
         event_stage = CHAIN_STAGE_TOOL;
@@ -1017,12 +1030,6 @@ void updateFeatures(Features& f, const Event& e, const FeatureHints* hints) {
             f.stage_mask |= STAGE_REST_API;
             break;
 
-        case SIG_POLICY_DENY:
-            f.policy_deny_count++;
-            f.net_conn_count++;
-            f.stage_mask |= STAGE_NETWORK;
-            break;
-
         case SIG_REST_ENDPOINT_PROBE:
             f.rest_endpoint_probes++;
             f.rest_api_calls++;
@@ -1336,7 +1343,6 @@ bool hasThreatEvidence(const Features& f) {
     // evidence, but it is not proof of an attack. Without at least one
     // threat-bearing indicator, do not let the additive score reach HIGH.
     return f.prompt_injection_count > 0 ||
-        f.policy_deny_count > 0 ||
         f.tool_abuse_count > 0 ||
         f.lateral_movement_count > 0 ||
         f.secret_access_count > 0 ||
@@ -1395,7 +1401,6 @@ double scoreAPI(const Features& f) {
     if (f.provider_usage_count > 0) score += weights.get("signals.ai_provider_usage");
     if (f.ai_gateway_context_count > 0) score += weights.get("signals.ai_gateway_context");
     if (f.corporate_data_context_count > 0) score += weights.get("signals.corporate_data_context");
-    if (f.policy_deny_count > 0) score += weights.get("signals.policy_deny");
     if (f.tool_call_count > 0) score += weights.get("signals.tool_call");
     if (f.prompt_injection_count > 0) score += weights.get("signals.prompt_injection");
     if (f.tool_abuse_count > 0) score += weights.get("signals.tool_abuse");
@@ -1425,9 +1430,6 @@ double scoreAPI(const Features& f) {
 
     if (f.corporate_data_context_count > 0 && provider)
         score += weights.get("chains.corporate_data_provider");
-
-    if (f.policy_deny_count > 0 && (tool || data || mcp))
-        score += weights.get("chains.policy_deny_sensitive");
 
     if (f.corporate_data_context_count > 0 && f.ai_gateway_context_count > 0)
         score += weights.get("chains.corporate_data_gateway");
@@ -1563,6 +1565,8 @@ double scoreAPI(const Features& f) {
         std::labs(f.last_corporate_data - f.last_ai_gateway) <= 30000)
         score += weights.get("temporal.corporate_data_gateway");
 
+    // A denial is context, never a standalone compromise indicator.
+    if (f.policy_denials && hasThreatEvidence(f)) score += 0.05;
     if (score > weights.get("base.max_score")) score = weights.get("base.max_score");
 
     // A chain made only of protocol/context evidence (AI gateway, ordinary
@@ -1576,6 +1580,8 @@ double scoreAPI(const Features& f) {
     return score;
 }
 
+double highRiskThreshold() { return scoringConfig().get("thresholds.high"); }
+
 RiskLevel classify(double score) {
 
     const ScoringConfig& weights = scoringConfig();
@@ -1588,6 +1594,7 @@ RiskLevel classify(double score) {
 }
 
 std::string describeFindingTitle(const Features& f) {
+    if (f.suspected_bypass) return "Suspected direct AI connection outside Gateway";
     // The title is derived from the strongest observed chain so the SIEM/SOC
     // receives an immediately actionable finding category instead of a generic
     // "AI activity" label.
@@ -1599,9 +1606,6 @@ std::string describeFindingTitle(const Features& f) {
     const bool provider = (f.stage_mask & STAGE_PROVIDER) != 0;
     const bool tool = (f.stage_mask & STAGE_TOOL) != 0;
     const bool data = (f.stage_mask & STAGE_DATA) != 0;
-
-    if (f.policy_deny_count > 0 && (tool || data))
-        return "AI agent policy denial on sensitive access";
 
     if (f.corporate_data_context_count > 0 && provider)
         return f.ai_gateway_context_count > 0

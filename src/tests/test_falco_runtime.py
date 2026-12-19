@@ -48,8 +48,6 @@ def main():
     with tempfile.TemporaryDirectory(prefix="falco-runtime-") as directory, \
             http.server.ThreadingHTTPServer(("127.0.0.1", 0), Sink) as sink:
         threading.Thread(target=sink.serve_forever, daemon=True).start()
-        sbom = Path(directory) / "sbom.yaml"
-        sbom.write_text("scan_interval: 0\n")
         falco = Path(directory) / "falco.json"
         falco.touch()
         env = dict(
@@ -62,7 +60,6 @@ def main():
             ALTPROBE_MODSEC_RULESET="",
             ALTPROBE_PROBE_NAME="review-falco",
             ALTPROBE_METRICS_INTERVAL="0",
-            ALTPROBE_SBOM_CONFIG=str(sbom),
             ALTPROBE_INT_GUARD=str(root / "etc" / "int_guard.yaml"),
             SINKS_ALERTFLEX_URL="",
             SINKS_ALERTFLEX_KEY="",

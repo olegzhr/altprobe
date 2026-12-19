@@ -55,7 +55,7 @@ starts at EOF. Empty values disable the source.
 
 The [Suricata lab](../labs/lab_suricata/README.md) exercises TLS, DNS, flows,
 HTTP and detection findings through the shared shipper. OpenShell supplies
-native OCSF independently of these rules. NeMo and Trivy/SBOM have dedicated
+native OCSF independently of these rules. NeMo has dedicated
 [integration labs](../labs/README.md);
-their assessments and vulnerability findings are independent of an IDS bypass
+their assessments are independent of an IDS bypass
 verdict.

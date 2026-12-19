@@ -9,8 +9,7 @@ adapters belong to ctrlprobe.
 |---|---|---|
 | [`apisix`](apisix/README.md) | APISIX `redis-logger` → Redis | `SOURCES_PROXY_REDIS` |
 | [`envoy`](envoy/README.md) | Envoy access log (also Agent Router) → JSON-lines file | `SOURCES_PROXY_LOG` |
-| [`kong`](kong/README.md) | Kong Lua plugin → Redis | `SOURCES_PROXY_REDIS` |
-| [`shipper`](shipper/README.md) | Suricata/OpenShell/Falco JSONL → Redis | Per-source `SOURCES_*_REDIS` |
+| [`log-shipper`](log-shipper/README.md) | Suricata/OpenShell/Falco JSONL → Redis | Per-source `SOURCES_*_REDIS` |
 | [`opensearch`](opensearch/README.md) | OCSF templates, dashboards, provisioning | `SINKS_OPENSEARCH_URL` |
 
 Altprobe normalizes gateway and IDS records to OCSF. The in-band correlator
@@ -23,13 +22,13 @@ address. Client identity headers are not trusted.
 APISIX exports the request start as `timestamp_ms` and the listener as
 `server_addr` and `server_port`. Altprobe uses the listener for the HTTP
 destination and preserves the request host in its HTTP metadata. Out-of-band
-shipper inputs require a provisioned numeric Consumer ID. See the
+shipper inputs use numeric Consumer IDs when attributed. See the
 [identity provisioning guide](../labs/IDENTITY-PROVISIONING.md).
 
 Discovery records also carry `gateway_origin_id` and a stable per-request
 `request_id`. Configure a unique origin for each gateway instance; keep it
 unchanged while replaying/retrying that instance's telemetry. Use
-`gateway_origin_id` in APISIX/Kong and the literal access-log field in Envoy
+`gateway_origin_id` in APISIX and the literal access-log field in Envoy
 (including Agent Router). Lua connectors default to a local hostname-based
 identity; Envoy requires an explicit origin or `node.id`. The origin is
 deployment configuration, never a client header.
@@ -51,6 +50,5 @@ A `Safe` assessment requires evidence from NeMo that its input rail completed.
 Missing evidence produces `invalid_verdict`.
 
 The shared shipper feeds [Suricata](../labs/lab_suricata/README.md),
-[OpenShell](../labs/lab_openshell/README.md) and Falco. [SBOM](../labs/lab_sbom/README.md)
-uses the native Trivy/CycloneDX scanner and does not need a gateway connector.
+[OpenShell](../labs/lab_openshell/README.md) and Falco.
 See the [lab catalog](../labs/README.md) for run receipts and verification commands.

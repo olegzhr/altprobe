@@ -22,6 +22,8 @@
 #include "eve.h"
 #include "ext_guard.h"
 #include <set>
+#include <cstdlib>
+#include "gateway_bypass.h"
 #include <initializer_list>
 
 boost::lockfree::spsc_queue<Http> q_modsec_suricata{1024};
@@ -53,16 +55,11 @@ bool parseSuricataRecord(const std::string& line, const std::string& default_hos
     const Json& dns = idsChild(doc, "dns");
     const Json& http = idsChild(doc, "http");
     const Json& alert = idsChild(doc, "alert");
-    const Json& agent = idsChild(doc, "agent");
     e.ts = parseTimeToMillis(doc.string("timestamp")); e.observed_ts = eventTimeMillis(0);
     e.source = 2; e.host_id = idsField(doc, "host_name");
+    if (e.host_id.empty()) e.host_id = idsField(doc, "hostname");
     if (e.host_id.empty()) e.host_id = default_host;
-    e.consumer_id = idsField(agent, "id");
-    if (e.consumer_id.empty()) e.consumer_id = idsField(doc, "consumer_id");
-    if (e.consumer_id.empty()) e.consumer_id = default_consumer_id;
-    e.consumer_name = idsField(agent, "name");
-    if (e.consumer_name.empty()) e.consumer_name = idsField(doc, "consumer_name");
-    if (e.consumer_name.empty()) e.consumer_name = default_consumer_name;
+    if (!resolveSensorIdentity(e, doc, default_consumer_id, default_consumer_name)) return false;
     e.src_ip = idsIp(doc.string("src_ip")); e.dst_ip = idsIp(doc.string("dest_ip"));
     e.src_port = idsPort(doc, "src_port"); e.dst_port = idsPort(doc, "dest_port");
     e.protocol = lowerCopy(doc.string("proto"));
@@ -248,8 +245,21 @@ bool parseSuricataRecord(const std::string& line, const std::string& default_hos
 
 bool Suricata::processLine(const std::string& line) {
     SuricataObservation o;
-    if (!parseSuricataRecord(line, probe_name, o, consumerId(), consumerName())) return false;
+    if (!parseSuricataRecord(line, localFile() ? probe_name : "", o, consumerId(), consumerName())) return false;
     metricsAdd("events"); metricsAdd("ids_events");
+    // Match only configured dedicated client -> direct provider TLS paths.
+    // HTTP events produced by the same worker share this SPSC queue.
+    if (detection_enabled && !o.network.empty() && o.network.front().network_evidence == "tls_sni" &&
+        !o.event.consumer_id.empty() && !o.event.src_ip.empty() && !o.event.dst_ip.empty() && !o.event.sni.empty()) {
+        const char* paths = std::getenv("SOURCES_SURICATA_DIRECT_AI_PATHS");
+        if (paths && directAiPath(paths, o.event.consumer_id, o.event.src_ip, o.event.dst_ip, o.event.sni)) {
+            Event suspect = o.event;
+            suspect.signal = SIG_GATEWAY_BYPASS_SUSPECTED;
+            suspect.network_evidence = "direct_ai_tls";
+            suspect.rule = "Configured direct AI TLS path";
+            enqueueCorrelatorEvent(q_suricata_correlator, suspect, "suricata");
+        }
+    }
     if (o.inspect_http && !isInternalCollectorDest(o.http.url, o.http.server_ip, o.http.server_port)) {
         if (LogProcessingEnabled()) http_pipeline.ProcessIdsHttp(o.http, o.event);
     }

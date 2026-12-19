@@ -47,7 +47,7 @@ jobs:
           lua5.1 labs/tests/test_connector_records.lua "$GITHUB_WORKSPACE"
           python3 -B -m unittest discover -s labs/tests -p test_source_runs.py -v
           python3 -B labs/tests/test_ocsf_assets.py
-          /usr/bin/python3 -B -m unittest discover -s connectors/shipper -p 'test_*.py' -v
+          /usr/bin/python3 -B -m unittest discover -s connectors/log-shipper -p 'test_*.py' -v
 
       - name: Build, test and package
         env:

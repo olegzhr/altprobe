@@ -89,11 +89,10 @@ done
 
 # Ensure an index exists for every remaining OCSF class pattern, so OpenSearch
 # Dashboards does not log "No matching indices found" for classes that have not
-# emitted data yet (e.g. vulnerability findings before the first SBOM scan).
+# emitted data yet.
 # Empty indices are harmless: the class template gives them the right mapping
 # and altprobe still writes its own daily indices.
-for idx in otel-v1-traces-empty ocsf-1.8.0-2002-vulnerability_finding-000001 \
-           ocsf-1.8.0-2004-detection_finding-000001 \
+for idx in otel-v1-traces-empty           ocsf-1.8.0-2004-detection_finding-000001 \
            ocsf-1.8.0-4001-network_activity-000001 \
            ocsf-1.8.0-4003-dns_activity-000001 \
            ocsf-1.8.0-4002-http_activity-000001 \

@@ -20,7 +20,7 @@
 
 // OpenShell exports native OCSF 1.8.0 JSONL. Altprobe must not re-create or
 // downgrade those records: it forwards the original object to the configured
-// sinks and never re-correlates it locally.
+// sinks and emits separate evidence for attributed network denials.
 class Openshell : public IdsSource {
 public:
     Openshell() : IdsSource("openshell") {}

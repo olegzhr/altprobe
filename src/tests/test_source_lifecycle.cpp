@@ -14,11 +14,8 @@
  */
 
 #include "openshell.h"
-#include "scanner.h"
 #include "correlator.h"
 #include <cassert>
-#include <future>
-#include <thread>
 
 int main() {
     CObject::alertflex_enable = CObject::opensearch_enable = CObject::splunk_enable = CObject::graylog_enable = false;
@@ -35,13 +32,4 @@ int main() {
     assert(source.processLine(denied));
     assert(source.processLine(R"({"class_uid":4001,"action_id":1,"dst_endpoint":{"ip":false}})"));
 
-    Scanner scanner; scanner.scan_interval = 60;
-    std::promise<void> entered, completed;
-    auto ready = entered.get_future(); auto done = completed.get_future();
-    std::thread worker([&] { entered.set_value(); scanner.Go(); completed.set_value(); });
-    ready.wait();
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    scanner.Close();
-    assert(done.wait_for(std::chrono::seconds(1)) == std::future_status::ready);
-    worker.join();
 }

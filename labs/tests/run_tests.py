@@ -2,10 +2,10 @@
 """Unified Altprobe lab test runner (pytest).
 
 Runs the shared, environment-driven suite against any running lab
-(APISIX, Agent Router or Kong) from this directory:
+(APISIX or Agent Router) from this directory:
 
     python3 run_tests.py                 # all categories
-    python3 run_tests.py smoke           # smoke | function | security | e2e | sbom | traces
+    python3 run_tests.py smoke           # smoke | function | security | e2e | traces
     python3 run_tests.py smoke -k mcp    # extra args are passed to pytest
 
 Artifacts (in logs/):
@@ -31,7 +31,6 @@ CATEGORIES = {
     "function": ["altprobe_lab/test_function.py"],
     "security": ["altprobe_lab/test_security.py"],
     "e2e": ["altprobe_lab/test_e2e.py"],
-    "sbom": ["altprobe_lab/test_sbom.py"],
 }
 
 

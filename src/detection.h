@@ -136,8 +136,8 @@ enum SignalType {
     // generic anomaly fallback
     SIG_ANOMALY,
     SIG_SHADOW_API, // observed endpoint absent from managed API inventory
-    // Endpoint policy denied an agent action (Docker Sandboxes audit).
-    SIG_POLICY_DENY
+    SIG_POLICY_DECISION,
+    SIG_GATEWAY_BYPASS_SUSPECTED
 };
 
 // Attack-chain stage bits accumulated for one entity window and scored by
@@ -211,6 +211,7 @@ struct ExtGuardMatch {
 };
 
 struct Event {
+    std::string identity_source, policy_engine, policy_action;
     ExtGuardMatch ext_guard;
     GuardMatch guard;
 
@@ -240,7 +241,6 @@ struct Event {
     std::string consumer_id;   // Alertflex agents.rec_id (id/consumerId)
     std::string consumer_name; // Alertflex agents.client_name (display only)
     std::string container_id, container_name, pod_id, pod_name, k8s_namespace;
-    std::string sandbox_id;    // Docker audit identity, scoped to the emitting host
     std::string network_evidence, flow_id;
 
     // Logical request/session identity for MCP/A2A and other non-IP transports.
@@ -337,6 +337,8 @@ struct Event {
 };
 
 struct Evidence {
+    std::string operation_id, policy_revision;
+    std::string identity_source, policy_engine, policy_action;
     ExtGuardMatch ext_guard;
     GuardMatch guard;
     long ts = 0;
@@ -384,6 +386,9 @@ struct Evidence {
 //
 
 struct Features {
+    bool suspected_bypass = false;
+    int policy_denials = 0;
+    int confirmed_allowed_actions = 0;
     
     // ---- Runtime signals ----
     int ipc_count = 0;
@@ -409,7 +414,6 @@ struct Features {
     int provider_usage_count = 0;
     int ai_gateway_context_count = 0;
     int corporate_data_context_count = 0;
-    int policy_deny_count = 0;
 
     // ---- HTTP / API behavior ----
     int http_patterns = 0;
@@ -530,6 +534,7 @@ public:
     size_t size() const { return events_.size(); }
 };
 double scoreAPI(const Features& f);
+double highRiskThreshold();
 bool hasThreatEvidence(const Features& f);
 RiskLevel classify(double score);
 std::string describeFindingTitle(const Features& f);

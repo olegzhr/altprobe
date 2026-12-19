@@ -1,8 +1,20 @@
 services:
   opensearch:
-    extends:
-      file: ../lab_docker_sandboxes/docker-compose.yaml
-      service: opensearch
+    image: ${LAB_OPENSEARCH_IMAGE:-opensearchproject/opensearch:2.19.1}
+    environment:
+      discovery.type: single-node
+      DISABLE_INSTALL_DEMO_CONFIG: 'true'
+      DISABLE_SECURITY_PLUGIN: 'true'
+      OPENSEARCH_JAVA_OPTS: -Xms512m -Xmx512m
+    ports:
+      - 127.0.0.1:${LAB_OS_PORT:?Set LAB_OS_PORT through run.py}:9200
+    volumes:
+      - opensearch-data:/usr/share/opensearch/data
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, '3', 'http://127.0.0.1:9200/_cluster/health?wait_for_status=yellow&timeout=2s']
+      interval: 3s
+      timeout: 4s
+      retries: 45
 
   altprobe:
     image: altprobe-lab-prempti-langchain:local
@@ -14,7 +26,6 @@ services:
         ALTPROBE_PACKAGE_SHA256: ${ALTPROBE_PACKAGE_SHA256:-}
     environment:
       ALTPROBE_PROJECT_ID: '${LAB_PROJECT_ID:?Set LAB_PROJECT_ID through run.py}'
-      ALTPROBE_SBOM_CONFIG: ''
       ALTPROBE_MODSEC_RULESET: ''
       ALTPROBE_METRICS_INTERVAL: '0'
       TRACE_MODE: 'off'

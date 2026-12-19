@@ -28,12 +28,12 @@
 #include <algorithm>
 
 boost::lockfree::spsc_queue<Event> q_suricata_correlator{4096};
+boost::lockfree::spsc_queue<Event> q_openshell_correlator{512};
 boost::lockfree::spsc_queue<Event> q_falco_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_proxy_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_modsec_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_ollama_correlator{4096};
 boost::lockfree::spsc_queue<Event> q_nemo_correlator{4096};
-boost::lockfree::spsc_queue<Event> q_docker_sandboxes_correlator{4096};
 
 std::atomic<bool> incident_ready{false};
 boost::lockfree::spsc_queue<IncidentEnvelope> q_finding_incident{512};
@@ -226,6 +226,8 @@ bool Correlator::Go() {
 
         processed_events++;
         metricsAdd("correlated_events");
+        // Preserve unattributed remote logs, but never merge unrelated hosts.
+        if (event.identity_source == "unknown" && event.host_id.empty()) return;
         auto k = resolveKey(event);
         auto& window = state[k];
 
@@ -240,7 +242,15 @@ bool Correlator::Go() {
 
         double score = scoreAPI(f);
         RiskLevel r = classify(score);
-        const uint32_t threat_mask = threatMask(f);
+        uint32_t threat_mask = threatMask(f);
+        // Keep the unmodified score for independent threat evidence. The
+        // advisory can be displayed at HIGH without awarding blocking risk.
+        if (r >= HIGH) threat_mask |= 1u << 10;
+        else if (f.suspected_bypass) {
+            threat_mask |= 1u << 8;
+            score = highRiskThreshold();
+            r = HIGH;
+        }
 
         // Emit only meaningful detections
         if (r >= HIGH && shouldEmit(k, event.ts, r, threat_mask)) {
@@ -293,12 +303,8 @@ bool Correlator::Go() {
         processEvent(e);
     }
 
-    // Docker Sandboxes policy decisions: denials and data detections from the
-    // endpoint governance audit feed the same risk engine as runtime sensors.
-    for (size_t left = q_docker_sandboxes_correlator.read_available();
-         left && q_docker_sandboxes_correlator.pop(e); --left) {
+    for (size_t left = q_openshell_correlator.read_available(); left && q_openshell_correlator.pop(e); --left)
         processEvent(e);
-    }
 
     // Falco is a runtime sensor: every mapped alert is correlated, not just
     // HTTP-context alerts. Its queue is separate to keep the SPSC invariant.
@@ -308,7 +314,7 @@ bool Correlator::Go() {
     
     const long now = eventTimeMillis(0);
     for (size_t left = q_suricata_correlator.read_available(); left && q_suricata_correlator.pop(e); --left) {
-        if (e.network_evidence == "ids_http") processEvent(e);
+        if (e.network_evidence == "ids_http" || e.signal == SIG_GATEWAY_BYPASS_SUSPECTED) processEvent(e);
     }
     // Cleanup also runs while idle.
     cleanupEmitState(now);
@@ -375,8 +381,15 @@ bool Correlator::emitFinding(
         json.append(",\"product\":{\"name\":\"Alertflex Correlator\",\"vendor_name\":\"Alertflex\"}");
         json.append(",\"correlation_uid\":\"");
         json.append(jsonEscape(key));
-        json.append("\"");
-        json.append("}");
+        json.append("\",\"policy_denials\":" + std::to_string(f.policy_denials));
+        json.append(f.suspected_bypass ? ",\"gateway_bypass_suspected\":true" : ",\"gateway_bypass_suspected\":false");
+        const bool advisory = !presidio && f.suspected_bypass && classify(scoreAPI(f)) < HIGH;
+        json.append(advisory ? ",\"advisory_only\":true" : ",\"advisory_only\":false");
+        // Presidio emits its own request-scoped finding. Unrelated allow/deny
+        // events in the consumer window cannot establish a partial outcome.
+        const char* outcome = presidio && e.presidio_action == "block" ? "prevented" :
+            (f.timeline.empty() && !presidio ? "unknown" : "detected");
+        json.append(",\"incident_outcome\":\"" + std::string(outcome) + "\"}");
 
         // =============================
         // TIME
@@ -588,6 +601,11 @@ bool Correlator::emitFinding(
             json.append(jsonEscape(stageName(ev.stage)));
             json.append("\",\"signal\":\"");
             json.append(jsonEscape(signalName(ev.signal)));
+            json.append("\",\"identity_source\":\"" + jsonEscape(ev.identity_source));
+            json.append("\",\"operation_id\":\"" + jsonEscape(ev.operation_id));
+            json.append("\",\"policy_revision\":\"" + jsonEscape(ev.policy_revision));
+            json.append("\",\"policy_engine\":\"" + jsonEscape(ev.policy_engine));
+            json.append("\",\"policy_action\":\"" + jsonEscape(ev.policy_action));
             json.append("\",\"api_guard\":");
             json.append(buildApiGuardExplanationJson(ev.guard));
             if (!ev.ext_guard.status.empty()) json.append(",\"llm_guard\":" + buildExtGuardExplanationJson(ev.ext_guard));

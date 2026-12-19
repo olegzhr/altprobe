@@ -30,6 +30,7 @@ class IdsSource : public Source {
     bool readFile(std::string& line);
 protected:
     virtual bool processLine(const std::string& line) = 0;
+    bool localFile() const { return !log_path_.empty(); }
     const std::string& consumerId() const { return consumer_id_; }
     const std::string& consumerName() const { return consumer_name_; }
 public:

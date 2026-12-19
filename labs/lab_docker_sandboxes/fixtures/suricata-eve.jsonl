@@ -1,4 +1,0 @@
-{"timestamp": "2026-12-13T07:00:00.100000+0000", "src_ip": "192.0.2.10", "flow_id": 101, "event_type": "dns", "dns": {"version": 3, "type": "request", "queries": [{"rrname": "example.com", "rrtype": "A"}]}}
-{"timestamp": "2026-12-13T07:00:00.200000+0000", "src_ip": "192.0.2.10", "flow_id": 102, "event_type": "tls", "tls": {"sni": "example.com", "version": "TLS 1.3"}}
-{"timestamp": "2026-12-13T07:00:15.300000+0000", "src_ip": "192.0.2.10", "flow_id": 102, "event_type": "flow", "flow": {"start": "2026-12-13T07:00:00.150000+0000", "pkts_toserver": 8, "bytes_toserver": 1200}, "dest_ip": "192.0.2.40", "dest_port": 443}
-{"timestamp": "2026-12-13T07:00:00.400000+0000", "src_ip": "192.0.2.10", "flow_id": 103, "event_type": "flow", "flow": {"pkts_toserver": 5, "bytes_toserver": 800}, "dest_ip": "192.0.2.50", "dest_port": 443}

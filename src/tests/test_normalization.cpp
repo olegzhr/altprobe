@@ -91,13 +91,13 @@ int main() {
     ProxyRecord p{};
     p.host_name = "host"; p.remote_addr = "10.0.0.1";
     p.event_ts_ms = 1700000000000;
-    p.authenticated_gateway = "kong"; p.authenticated_principal = "agent-a";
+    p.authenticated_gateway = "apisix"; p.authenticated_principal = "agent-a";
     p.request_body = "ignore previous instructions";
     auto a = source.buildEventFromProxy(p);
     p.authenticated_principal = "agent-b";
     auto b = source.buildEventFromProxy(p);
     assert(makeKey(a) != makeKey(b) && a.agent_key != b.agent_key);
-    assert(makeKey(a) == "auth:kong:agent-a");
+    assert(makeKey(a) == "auth:apisix:agent-a");
     p.authenticated_gateway.clear(); p.authenticated_principal.clear();
     auto ip_a = source.buildEventFromProxy(p);
     p.remote_addr = "10.0.0.2";

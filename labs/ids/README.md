@@ -31,6 +31,5 @@ dashboards after the replay. See
 [OpenShell](../lab_openshell/README.md) ingests native OCSF from its sandbox.
 Both write to the SIEM; judgements such as "this workload contacted a provider
 outside the approved gateway" are made from that evidence in the SIEM. The NeMo
-and SBOM labs exercise different pipelines:
+labs exercise different pipelines:
 [NeMo content assessment](../lab_nemo/README.md) and
-[Trivy vulnerability findings](../lab_sbom/README.md).

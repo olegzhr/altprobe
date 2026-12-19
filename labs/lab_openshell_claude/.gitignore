@@ -1,0 +1,4 @@
+.local/
+results/
+openshell-logs/
+__pycache__/

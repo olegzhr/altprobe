@@ -106,12 +106,11 @@ def main():
         # Bound but not listening: a real connection refusal at collector startup.
         redis.server_bind()
         threading.Thread(target=sink.serve_forever,daemon=True).start()
-        sbom=Path(directory)/'sbom.yaml'; sbom.write_text('scan_interval: 0\n')
         openshell=Path(directory)/'openshell.jsonl'; openshell.touch()
         env=dict(os.environ,TRACE_MODE='off',POLICY_ENABLED='false',SINKS_ALERTFLEX_INCIDENT_ENABLED='false',
                  ALTPROBE_GATEWAY_TYPE='apisix',
                  ALTPROBE_LOG_DEBUG='false',ALTPROBE_MODSEC_RULESET='',ALTPROBE_PROBE_NAME='review',
-                 ALTPROBE_SBOM_CONFIG=str(sbom),ALTPROBE_INT_GUARD=str(root/'etc/int_guard.yaml'),
+                 ALTPROBE_INT_GUARD=str(root/'etc/int_guard.yaml'),
                  SINKS_ALERTFLEX_URL='',SINKS_ALERTFLEX_KEY='',SINKS_OPENSEARCH_URL=f'http://127.0.0.1:{sink.server_port}',
                  SINKS_OPENSEARCH_USER='test',SINKS_OPENSEARCH_PWD='test',SINKS_OPENSEARCH_TYPES='HTTP,OCSF',
                  SINKS_TRACE_SPOOL_DIR=directory+'/traces',SOURCES_REDIS_HOST='127.0.0.1',

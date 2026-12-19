@@ -67,13 +67,11 @@ set(ALTPROBE_SOURCES
     mitre.cpp
     ids_source.cpp
     falco.cpp
-    docker_sandboxes.cpp
     openshell.cpp
     suricata.cpp
     eve.cpp
     modsec.cpp
     proxy.cpp
-    scanner.cpp
     sinks.cpp
     source.cpp
     trace.cpp
@@ -161,8 +159,8 @@ enable_testing()
 
 set(PROBE_TEST_DRIVERS
     test_collector_config
-    test_docker_sandboxes
     test_feature_window
+    test_runtime_policy
     test_ext_guard
     test_falco
     test_http_deadlines
@@ -188,10 +186,6 @@ if(BUILD_TESTING)
       target_compile_definitions(${driver} PRIVATE
           POLICY_CONTRACT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/policy-contract.json")
     endif()
-    if(driver STREQUAL "test_docker_sandboxes")
-      target_compile_definitions(${driver} PRIVATE
-          DOCKER_SANDBOX_WEIGHTS="${CMAKE_CURRENT_SOURCE_DIR}/etc/scoring_weights.yaml")
-    endif()
     if(driver STREQUAL "test_product_controls")
       add_test(NAME ${driver} COMMAND ${driver} ${CMAKE_CURRENT_SOURCE_DIR}/etc/int_guard.yaml)
     else()
@@ -202,15 +196,9 @@ if(BUILD_TESTING)
   add_test(NAME test_proxy_runtime COMMAND ${Python3_EXECUTABLE} -B
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_proxy_runtime.py $<TARGET_FILE:altprobe>)
   set_tests_properties(test_proxy_runtime PROPERTIES TIMEOUT 40)
-  add_test(NAME test_scanner_runtime COMMAND ${Python3_EXECUTABLE} -B
-      ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_scanner_runtime.py $<TARGET_FILE:altprobe>)
-  set_tests_properties(test_scanner_runtime PROPERTIES TIMEOUT 20)
   add_test(NAME test_falco_runtime COMMAND ${Python3_EXECUTABLE} -B
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_falco_runtime.py $<TARGET_FILE:altprobe>)
   set_tests_properties(test_falco_runtime PROPERTIES TIMEOUT 40)
-  add_test(NAME test_docker_sandboxes_runtime COMMAND ${Python3_EXECUTABLE} -B
-      ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_docker_sandboxes_runtime.py $<TARGET_FILE:altprobe>)
-  set_tests_properties(test_docker_sandboxes_runtime PROPERTIES TIMEOUT 45)
   add_test(NAME test_mcp_drift_context COMMAND ${Python3_EXECUTABLE} -B
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_mcp_drift_context.py $<TARGET_FILE:altprobe>)
   set_tests_properties(test_mcp_drift_context PROPERTIES TIMEOUT 90)
@@ -222,7 +210,6 @@ install(FILES
     etc/altprobe.yaml
     etc/int_guard.yaml
     etc/scoring_weights.yaml
-    etc/sbom.yaml
     DESTINATION /etc/altprobe
 )
 

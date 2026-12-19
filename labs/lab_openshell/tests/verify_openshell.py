@@ -145,6 +145,15 @@ def verify_native(receipt: dict) -> None:
     check("native 5019 configuration revisions are strings", {"records": len(revisions)})
 
 
+def verify_vm(receipt: dict) -> None:
+    host = receipt.get("host_kernel")
+    guest = receipt.get("guest_kernel")
+    assert host and guest and host != guest, (
+        f"sandbox kernel {guest!r} matches host kernel {host!r}; "
+        "the native run did not use a separate microVM kernel")
+    check("sandbox runs a separate guest kernel", {"host": host, "guest": guest})
+
+
 def verify_binary(receipt: dict) -> None:
     actual, _ = subprocess.check_output(
         ["docker", "exec", receipt["altprobe_container"], "sha256sum", "/usr/local/bin/altprobe"],
@@ -192,6 +201,7 @@ def main() -> int:
                 raise
             time.sleep(2)
     if receipt:
+        verify_vm(receipt)
         verify_binary(receipt)
 
     report["status"] = "PASS"

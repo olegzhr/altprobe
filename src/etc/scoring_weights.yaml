@@ -74,11 +74,6 @@ signals:
   # Sensitive business data context.
   corporate_data_context: 0.10
 
-  # Endpoint policy denial of an agent action (Docker Sandboxes audit).
-  # A single denial is Medium. A denial combined with tool or data access
-  # in the same entity window raises a HIGH finding.
-  policy_deny: 0.40
-
   # Tool and prompt-layer threats.
   tool_call: 0.16
   prompt_injection: 0.22
@@ -125,8 +120,6 @@ chains:
   corporate_data_provider: 0.16
   corporate_data_gateway: 0.20
   corporate_data_runtime_provider: 0.25
-  # Denial plus tool or data activity in the same entity window.
-  policy_deny_sensitive: 0.40
 
   # Cross-protocol agent workflow chains.
   a2a_mcp_tool: 0.25

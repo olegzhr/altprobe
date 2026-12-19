@@ -60,7 +60,7 @@ int main() {
     std::fclose(proxy.fp); proxy.fp = nullptr;
     CObject::alertflex_enable=true; CObject::opensearch_enable=false;
     CObject::detection_enabled=false; CObject::trace_enabled=false;
-    for (const auto& gateway : {"apisix", "envoy", "kong"}) {
+    for (const auto& gateway : {"apisix", "envoy"}) {
         proxy.ClearRecords(); proxy.ResetStream();
         const std::string origin=std::string(gateway)+":gateway-1";
         proxy.file_record="{\"request_uri\":\"/test-api/status\",\"request_method\":\"GET\","

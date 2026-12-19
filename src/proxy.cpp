@@ -1188,6 +1188,7 @@ Event Proxy::buildEventFromProxy(const ProxyRecord &ctx, bool inspect) {
     e.authenticated_principal = ctx.authenticated_principal;
     e.identity_name = ctx.identity_name;
     e.consumer_id = ctx.consumer_id;
+    if (!e.consumer_id.empty()) e.identity_source = "gateway";
     e.consumer_name = ctx.consumer_name;
     e.agent_key = authenticatedIdentityKey(e.authenticated_gateway, e.authenticated_principal);
     e.identity_namespace = "gateway";
@@ -1234,6 +1235,9 @@ Event Proxy::buildEventFromProxy(const ProxyRecord &ctx, bool inspect) {
     e.source = sensor_source;
     if (sensor_source == 2) {
         e.identity_namespace = "network";
+        e.consumer_id = ids_context.consumer_id;
+        e.consumer_name = ids_context.consumer_name;
+        e.identity_source = ids_context.identity_source;
         e.src_port = ids_context.src_port;
         e.dst_ip = ids_context.dst_ip;
         e.flow_id = ids_context.flow_id;
@@ -1246,6 +1250,10 @@ Event Proxy::buildEventFromProxy(const ProxyRecord &ctx, bool inspect) {
     e.policy_reason_code = ctx.policy_reason_code;
     e.policy_reason = ctx.policy_reason;
     e.policy_revision = ctx.policy_revision;
+    if (sensor_source == 3 && (ctx.policy_decision == "deny" || ctx.policy_decision == "allow")) {
+        e.policy_engine = "gateway";
+        e.policy_action = ctx.policy_decision;
+    }
 
     // Reuse the shared HTTP/MCP classifier so Proxy and Modsec produce the
     // same signal for the same body. This avoids source-specific scoring
@@ -1280,6 +1288,7 @@ Event Proxy::buildEventFromProxy(const ProxyRecord &ctx, bool inspect) {
     if ((e.signal == SIG_UNKNOWN || e.signal == SIG_HTTP_PATTERN) && e.policy_decision != "error" &&
         e.policy_reason_code == "endpoint_unknown")
         e.signal = SIG_SHADOW_API;
+    if (e.signal == SIG_UNKNOWN && e.policy_action == "deny") e.signal = SIG_POLICY_DECISION;
 
     normalizeEvent(e);
     return e;

@@ -1,26 +1,40 @@
 # Labs
 
-Twelve labs with three gateway stacks and nine source/integration scenarios for
-Altprobe and OpenSearch.
+Позиционирование продукта: **Inventory, Monitoring & Control for AI, API and MCP**.
+
+
+## Состояние на 19.12.2026
+
+- OpenShell identity map использует объектный формат
+  `{sandbox_uuid: {consumer_id, sandbox_name}}`; `lab_openshell_two_vm`
+  использует его, а `lab_openshell` с одним sandbox задаёт `consumer_id`
+  напрямую.
+- `policy-shipper` — отдельный процесс: OpenShell network policy доставляется
+  в sandbox, Prempti policy — только на локальный host. OpenShell + Prempti
+  внутри sandbox не входит в MVP; `lab_openshell_claude` оставлена как
+  экспериментальная telemetry-лаба и не является MVP-путём доставки политик.
+- Лабы не запускались.
+
+
+Eleven labs with three gateway stacks, six source/integration scenarios, and
+two OpenShell microVM experiments for Altprobe and OpenSearch.
 
 | Lab | Focus | Native OTEL |
 |---|---|---|
 | [`lab_apisix`](lab_apisix/README.md) | APISIX gateway, prebuilt WAF and MCP/AI traffic | HTTP/protobuf |
 | [`lab_agent_router`](lab_agent_router/README.md) | Envoy telemetry for Agent Router with a local demo route | gRPC |
-| [`lab_kong`](lab_kong/README.md) | Kong OSS | HTTP |
 | [`lab_nemo`](lab_nemo/README.md) | NeMo Guardrails with LangChain and APISIX | No |
-| [`lab_sbom`](lab_sbom/README.md) | Trivy SBOM and OCSF vulnerability findings | No |
 | [`lab_suricata`](lab_suricata/README.md) | Suricata DNS/TLS/HTTP/flows/IDS alerts -> Redis -> Altprobe | No |
-| [`lab_firecracker_suricata`](lab_firecracker_suricata/README.md) | Firecracker microVM egress on a per-VM TAP captured by Suricata -> Redis -> Altprobe | No |
-| [`lab_openshell`](lab_openshell/README.md) | NVIDIA OpenShell native telemetry, or a labelled pipeline simulator | No |
-| [`lab_falco_gvisor`](lab_falco_gvisor/README.md) | gVisor file events captured by Falco and delivered as OCSF to OpenSearch | No |
+| [`lab_openshell`](lab_openshell/README.md) | NVIDIA OpenShell microVM native telemetry, or a labelled pipeline simulator | No |
+| [`lab_openshell_claude`](lab_openshell_claude/README.md) | Experimental: real Claude Code, Prempti and Falco inside an OpenShell microVM (not an MVP policy path) | No |
+| [`lab_openshell_two_vm`](lab_openshell_two_vm/README.md) | Two OpenShell microVMs with native supervisor OCSF and UUID identity map | No |
 | [`lab_prempti_claude`](lab_prempti_claude/README.md) | Claude Code with a local mock model, Prempti and Falco events in OpenSearch | No |
 | [`lab_prempti_langchain`](lab_prempti_langchain/README.md) | LangChain callbacks and URL guardrails through Prempti and Falco into OCSF | No |
-| [`lab_docker_sandboxes`](lab_docker_sandboxes/README.md) | Real Docker AI Governance audit files converted to OCSF (fixtures for CI) | No |
 
 Each lab uses real integration components with local provider mocks where needed.
-OpenShell additionally needs its external CLI/gateway setup. Run one lab at a
-time: source and gateway stacks reuse host ports, including OpenSearch and
+OpenShell native, Claude and two-VM modes additionally need the external gateway,
+VM driver setup and KVM. Run one lab at a time: source and gateway stacks reuse
+the shared OpenShell gateway and host resources, including OpenSearch and
 Dashboards.
 
 Identity provisioning is described separately in
@@ -49,7 +63,6 @@ test on a native AI route verifies the full request path:
 |---|---|---|
 | APISIX | [APISIX 3.13.0](lab_apisix/README.md) with `ai-proxy`, Redis logs and OTLP traces. | Workspace reference in `test-labs/lab_auth_pii` and `test-labs/lab_mvp_e2e`. |
 | [Agent Router](https://theagentrouter.ai/) | [Envoy telemetry fixture](lab_agent_router/README.md) with a static demo route, file logs and OTLP traces. | `test-labs/lab_agent_router` exercises the native AI route and Virtual API Key lifecycle with the Kubernetes control plane. |
-| Kong OSS `3.9.1` | [Kong OSS](lab_kong/README.md) with bundled `ai-proxy`, Redis logs and OTLP traces. | `test-labs/lab_gateway_compat` passed with the lab's Lua `alertflex-auth` adapter. |
 
 The autonomous labs above exercise Altprobe's collection and SIEM exports.
 Alertflex verification runs in the separate workspace stacks named in the table.
@@ -59,12 +72,9 @@ Alertflex verification runs in the separate workspace stacks named in the table.
 The shared lab image installs the published Altprobe release package
 (`altprobe_1.0.2_amd64.deb`) with the shared
 [`common/altprobe/Dockerfile`](common/altprobe/Dockerfile) and verifies it against
-the release `SHA256SUMS`. The Falco, Prempti and Docker Sandboxes runners verify
-the release receipt and the running binary before and after the workload. Docker
-Sandboxes reports `BLOCKED` when the published package lacks its collector.
-Gateway labs enable OWASP CRS; `lab_suricata`, `lab_firecracker_suricata`,
-`lab_openshell`, `lab_sbom` and `lab_nemo` install without it. `lab_sbom` also passes `TRIVY=true` to install
-the Trivy binary.
+the release `SHA256SUMS`. The Prempti runners verify the release receipt and the
+running binary before and after the workload. Gateway labs enable OWASP CRS;
+`lab_suricata`, `lab_openshell` and `lab_nemo` install without it.
 
 The image contains the configuration shipped in the release package and records
 the package and binary digests in
@@ -98,12 +108,19 @@ These stacks are for local evaluation, not for shared or production hosts:
   placeholders, not secrets;
 - `lab_suricata` runs Suricata `privileged` on `network_mode: host` to capture
   the lab bridge;
-- `lab_firecracker_suricata` runs Suricata and Firecracker `privileged` on the
-  host network with `/dev/kvm` and `/dev/net/tun`; it requires an x86_64 Linux
-  host (WSL2 with nested virtualization) and a native Docker daemon, not Docker
-  Desktop;
-- the OpenShell gateway runs as root and mounts `/var/run/docker.sock` because it
-  starts sandbox containers with the Docker compute driver.
+- `lab_openshell` native mode runs the OpenShell gateway and VM driver on the
+  Linux/WSL host with the `vm` compute driver (libkrun + KVM), starts microVMs,
+  and needs read/write `/dev/kvm`. Its state directory must be on a Linux
+  filesystem and is not inside the checkout by default;
+- `lab_prempti_claude` and `lab_prempti_langchain` mount cached agent/tool
+  binaries read-only and run the workload with `network_mode: none`;
+- `lab_openshell_claude` runs Claude Code, Prempti and Falco with a loopback
+  mock model inside one OpenShell microVM and exports the finalized evidence
+  over the OpenShell control channel;
+- `lab_openshell_two_vm` runs two microVMs from the base Python image and makes
+  direct HTTP requests to a host target through the OpenShell supervisor. The
+  lab uses the supervisor's native `device.container.uid` and a shipper
+  `identity_map` for Consumers 44/45; it has no Suricata and no egress proxy.
 
 Run these labs only on a disposable machine or lab VM. Replace every placeholder
 credential before reusing a stack for anything but a local demo.
@@ -131,20 +148,22 @@ python3 -m pip install -r requirements.txt
 LAB_GATEWAY=apisix LAB_INDEX_WAIT=60 python3 run_tests.py
 ```
 
-Use the lab's gateway name for `LAB_GATEWAY`: `apisix`, `agent_router` or
-`kong`. The name selects the lab's host name, its native trace service name and
-its log transport. See [`tests/README.md`](tests/README.md) for categories and
-settings. `lab_suricata`, `lab_firecracker_suricata`, `lab_openshell`, `lab_sbom`
-and `lab_nemo` contain their own verification scripts.
+Use the lab's gateway name for `LAB_GATEWAY`: `apisix` or `agent_router`. The
+name selects the lab's host name, its native trace service name and its log
+transport. See [`tests/README.md`](tests/README.md) for categories and
+settings. `lab_suricata`, `lab_openshell` and `lab_nemo` contain
+their own verification scripts; the Prempti labs and the two OpenShell
+agent/multi-sandbox labs (`lab_openshell_claude`, `lab_openshell_two_vm`) have
+their own runners.
 
 Every gateway lab receives **both** channels: the gateway log stream through the
 log-based `altprobe`, and native OTLP traces through a separate `altprobe-otel`
 container, because `TRACE_MODE=internal` and `TRACE_MODE=external` are mutually
 exclusive. The OTLP receiver listens on loopback in the gateway network
 namespace and preserves native trace, span and parent IDs. Source labs
-(`lab_nemo`, `lab_sbom`, `lab_suricata`, `lab_firecracker_suricata`,
-`lab_openshell`, `lab_falco_gvisor`, `lab_prempti_claude`) do not run an OTLP
-receiver.
+(`lab_nemo`, `lab_suricata`, `lab_openshell`, `lab_openshell_claude`,
+`lab_openshell_two_vm`, `lab_prempti_claude`, `lab_prempti_langchain`) do not run
+an OTLP receiver.
 
 ## Refresh assets
 
@@ -160,12 +179,15 @@ See [`ids/README.md`](ids/README.md) for the optional Suricata replay overlay.
 From the repository root:
 
 ```bash
-python3 labs/run_source_lab.py nemo start   # or sbom / suricata / firecracker_suricata
+python3 labs/run_source_lab.py nemo start   # or suricata
 python3 labs/run_source_lab.py nemo test
 python3 labs/run_source_lab.py nemo stop
 ```
 
-`lab_firecracker_suricata` additionally requires an x86_64 Linux host with `/dev/kvm`, WSL2 nested virtualization where applicable, and a native Docker daemon on the same host; see its [README](lab_firecracker_suricata/README.md).
+The OpenShell native lab also requires `/dev/kvm` and a Linux-filesystem VM
+state directory; see its [README](lab_openshell/README.md). The agent and
+multi-sandbox experiments have their own [Claude](lab_openshell_claude/README.md)
+and [two-VM](lab_openshell_two_vm/README.md) runners.
 
 `start` builds before running and preserves all existing data volumes. The
 generated Compose override and run receipt live under the selected lab's
@@ -175,18 +197,16 @@ or a restarted/rebuilt container requires a new `start`. A manual `compose up`
 remains useful for diagnosis but does not create a valid test receipt.
 
 NeMo checks safe delivery, jailbreak refusal, absence of jailbreak calls to the
-mock and current OCSF assessments. SBOM checks the expected CVEs for the run's
-unique asset. `lab_suricata` checks TLS, DNS, flows, HTTP and IDS alerts
-through the shared shipper. `lab_firecracker_suricata` runs the same shared
-checks against traffic from a single Firecracker microVM on its own TAP and
-verifies the OCSF consumer and guest source address. The OpenShell native
-verifier scopes its checks to the sandbox and collector binary recorded by the
-workload run.
+mock and current OCSF assessments. `lab_suricata` checks TLS, DNS, flows, HTTP and IDS alerts
+through the shared shipper. The OpenShell native verifier scopes its checks to
+the sandbox, collector binary and host/guest kernel recorded by the workload
+run.
 
 OpenShell follows its own [bootstrap instructions](lab_openshell/README.md).
-Its indexed-data verifier is a smoke check and does not establish fresh binary
-provenance or a new end-to-end run. Source-unit regressions separately exercise
-allowed/denied network extraction and interruptible SBOM shutdown.
+Its indexed-data verifier is tied to the sandbox and collector recorded by the
+workload run, but it does not establish the provenance of the OpenShell
+gateway/driver binaries used for that run. Source-unit regressions separately
+exercise allowed/denied network extraction.
 
-`stop`/plain `docker compose down` retain indexed data, Claude home, PKI and
-Trivy cache. Existing results are never treated as proof of a new image.
+`stop`/plain `docker compose down` retain indexed data, Claude home and PKI.
+Existing results are never treated as proof of a new image.

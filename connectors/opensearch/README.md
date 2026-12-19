@@ -86,7 +86,7 @@ incomplete NeMo input-rail result is `invalid_verdict`, never a successful Safe
 assessment. Agent-sidecar/proxy events produce OCSF 2004 with process context
 where available. Suricata uses 4003 for DNS, 4001 for TLS and IP flows
 (differentiated by `unmapped.source_event_type`), 4002 for HTTP and 2004 for
-alerts. Class 4007 is SSH Activity. Trivy SBOM vulnerabilities use 2002.
+alerts. Class 4007 is SSH Activity.
 
 OpenShell retains its native class IDs. Native and proxy HTTP events share
 `ocsf-1.8.0-4002-http_activity*` with a keyword `http_request.url`. Altprobe
@@ -98,5 +98,5 @@ Native OTLP remains in `otel-v1-traces*`, separate from those findings.
 
 Use the [integration labs](../../labs/README.md) for source-specific tests.
 Dashboard presence and old documents are not evidence of a new run: NeMo,
-SBOM and Suricata require run receipts and current image/binary hashes.
+Suricata requires run receipts and current image/binary hashes.
 The OpenShell native test also records the sandbox and running collector hash.

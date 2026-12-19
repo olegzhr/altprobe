@@ -52,6 +52,11 @@ bool IdsSource::GetConfig(int mode) {
         consumer_id_ = cfg.getString("sources", name_ + "_consumer_id");
         consumer_name_ = cfg.getString("sources", name_ + "_consumer_name");
     }
+    // A shared Redis queue may carry different hosts. Never inherit a local identity.
+    if (log_path_.empty()) {
+        consumer_id_.clear();
+        consumer_name_.clear();
+    }
     source_status = !log_path_.empty() || redis_status;
     return true;
 }

@@ -82,12 +82,12 @@ public:
 // Each SPSC queue has exactly one producing module and one consumer (Correlator).
 // New producers need their own queue; sharing a producer queue is not thread-safe.
 extern boost::lockfree::spsc_queue<Event> q_suricata_correlator;
+extern boost::lockfree::spsc_queue<Event> q_openshell_correlator;
 extern boost::lockfree::spsc_queue<Event> q_falco_correlator;
 extern boost::lockfree::spsc_queue<Event> q_proxy_correlator;
 extern boost::lockfree::spsc_queue<Event> q_modsec_correlator;
 extern boost::lockfree::spsc_queue<Event> q_ollama_correlator;
 extern boost::lockfree::spsc_queue<Event> q_nemo_correlator;
-extern boost::lockfree::spsc_queue<Event> q_docker_sandboxes_correlator;
 
 bool enqueueCorrelatorEvent(
     boost::lockfree::spsc_queue<Event>& queue,

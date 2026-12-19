@@ -50,9 +50,6 @@ std::string makeKey(const Event& e) {
     auto authenticated = authenticatedIdentityKey(e.authenticated_gateway, e.authenticated_principal);
     if (!authenticated.empty()) return authenticated;
 
-    if (!e.sandbox_id.empty() && !e.host_id.empty())
-        return "sandbox:" + std::to_string(e.host_id.size()) + ":" + e.host_id + ":" + e.sandbox_id;
-
     // Identity model: auth key, otherwise the observed source IP. No headers,
     // process names, session ids or time buckets are identity inputs.
     if (!e.src_ip.empty())
