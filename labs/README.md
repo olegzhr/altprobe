@@ -1,19 +1,20 @@
 # Labs
 
-Позиционирование продукта: **Inventory, Monitoring & Control for AI, API and MCP**.
+Product positioning: **Inventory, Monitoring & Control for AI, API and MCP**.
 
 
-## Состояние на 19.12.2026
+## Status as of 2026-12-19
 
-- OpenShell identity map использует объектный формат
+- The OpenShell identity map uses the object format
   `{sandbox_uuid: {consumer_id, sandbox_name}}`; `lab_openshell_two_vm`
-  использует его, а `lab_openshell` с одним sandbox задаёт `consumer_id`
-  напрямую.
-- `policy-shipper` — отдельный процесс: OpenShell network policy доставляется
-  в sandbox, Prempti policy — только на локальный host. OpenShell + Prempti
-  внутри sandbox не входит в MVP; `lab_openshell_claude` оставлена как
-  экспериментальная telemetry-лаба и не является MVP-путём доставки политик.
-- Лабы не запускались.
+  uses it, while `lab_openshell` with a single sandbox sets `consumer_id`
+  directly.
+- `policy-shipper` is a separate process: OpenShell network policy is delivered
+  into the sandbox, while Prempti policy is delivered only to the local host.
+  OpenShell + Prempti inside one sandbox is outside the MVP;
+  `lab_openshell_claude` remains an experimental telemetry lab and is not an
+  MVP policy-delivery path.
+- Labs were not run.
 
 
 Eleven labs with three gateway stacks, six source/integration scenarios, and
